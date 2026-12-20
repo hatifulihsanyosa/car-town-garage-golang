@@ -5,7 +5,7 @@ import (
 	"net/http"
 	"time"
 
-	"car-town-garage/shared"
+	"car-town-garage-golang/shared"
 )
 
 type raceFinishReq struct {
