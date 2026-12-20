@@ -20,14 +20,16 @@ func RaceHandler(w http.ResponseWriter, r *http.Request) {
 	db, err := shared.GetDB()
 	if err != nil {
 		w.WriteHeader(http.StatusInternalServerError)
-		json.NewEncoder(w).Encode(map[string]any{"error": "Database not connected."})
+		json.NewEncoder(w).Encode(map[string]any{
+			"error": "Database not connected: " + err.Error(),
+		})
 		return
 	}
 
 	tx, err := db.Begin()
 	if err != nil {
 		w.WriteHeader(http.StatusInternalServerError)
-		json.NewEncoder(w).Encode(map[string]any{"error": "Failed to start transaction"})
+		json.NewEncoder(w).Encode(map[string]any{"error": "Failed to start transaction: " + err.Error()})
 		return
 	}
 	defer tx.Rollback()
@@ -41,7 +43,7 @@ func RaceHandler(w http.ResponseWriter, r *http.Request) {
 	`).Scan(&fuel, &cash)
 	if err != nil {
 		w.WriteHeader(http.StatusInternalServerError)
-		json.NewEncoder(w).Encode(map[string]any{"error": "Failed to read garage state"})
+		json.NewEncoder(w).Encode(map[string]any{"error": "Failed to read garage state: " + err.Error()})
 		return
 	}
 
@@ -69,7 +71,7 @@ func RaceHandler(w http.ResponseWriter, r *http.Request) {
 	`, newFuel)
 	if err != nil {
 		w.WriteHeader(http.StatusInternalServerError)
-		json.NewEncoder(w).Encode(map[string]any{"error": "Failed to deduct fuel"})
+		json.NewEncoder(w).Encode(map[string]any{"error": "Failed to deduct fuel: " + err.Error()})
 		return
 	}
 
@@ -80,7 +82,7 @@ func RaceHandler(w http.ResponseWriter, r *http.Request) {
 
 	if err := tx.Commit(); err != nil {
 		w.WriteHeader(http.StatusInternalServerError)
-		json.NewEncoder(w).Encode(map[string]any{"error": "Failed to commit transaction"})
+		json.NewEncoder(w).Encode(map[string]any{"error": "Failed to commit transaction: " + err.Error()})
 		return
 	}
 
