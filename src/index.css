@@ -1,0 +1,79 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+body {
+  font-family: Inter, -apple-system, BlinkMacSystemFont, 'SF Pro Display', 'Segoe UI', Roboto, sans-serif;
+}
+
+@keyframes garageShimmer {
+  0% { transform: translateX(-120%) skewX(-20deg); opacity: 0; }
+  30% { opacity: 0.3; }
+  60% { opacity: 0.12; }
+  100% { transform: translateX(220%) skewX(-20deg); opacity: 0; }
+}
+
+@keyframes softFloat {
+  0%, 100% { transform: translateY(0px); }
+  50% { transform: translateY(-4px); }
+}
+
+@keyframes lootDrop {
+  0% { transform: translateY(-28px) scale(0.85); opacity: 0; }
+  60% { transform: translateY(4px) scale(1.06); opacity: 1; }
+  80% { transform: translateY(-3px) scale(0.98); }
+  100% { transform: translateY(0px) scale(1); opacity: 1; }
+}
+
+@keyframes neonBreath {
+  0%, 100% { opacity: 0.45; transform: scale(1); }
+  50% { opacity: 0.78; transform: scale(1.06); }
+}
+
+@keyframes raceDash {
+  0% { transform: translateX(-130%) scale(0.95); opacity: 0; }
+  18% { opacity: 1; }
+  82% { opacity: 1; }
+  100% { transform: translateX(150%) scale(1.05); opacity: 0; }
+}
+
+@keyframes speedLine {
+  0% { transform: translateX(100%); opacity: 0; }
+  20% { opacity: 0.8; }
+  100% { transform: translateX(-180%); opacity: 0; }
+}
+
+.animate-garage-shimmer {
+  animation: garageShimmer 7s ease-in-out infinite;
+}
+
+.animate-soft-float {
+  animation: softFloat 3.2s ease-in-out infinite;
+}
+
+.animate-loot-drop {
+  animation: lootDrop 0.6s cubic-bezier(0.22, 1, 0.36, 1) forwards, softFloat 2.8s ease-in-out 0.6s infinite;
+}
+
+.animate-neon-breath {
+  animation: neonBreath 3s ease-in-out infinite;
+}
+
+.animate-race-dash {
+  animation: raceDash 1.5s cubic-bezier(0.4, 0, 0.2, 1) forwards;
+}
+
+.animate-speed-line {
+  animation: speedLine 0.55s linear infinite;
+}
+
+.terminal-scroll::-webkit-scrollbar {
+  width: 6px;
+}
+.terminal-scroll::-webkit-scrollbar-track {
+  background: transparent;
+}
+.terminal-scroll::-webkit-scrollbar-thumb {
+  background: rgba(148, 163, 184, 0.45);
+  border-radius: 9999px;
+}
