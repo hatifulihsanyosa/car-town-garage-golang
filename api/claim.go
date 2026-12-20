@@ -4,31 +4,31 @@ import (
 	"math"
 	"net/http"
 	"time"
+
+	"cartown-backend/shared"
 )
 
 func ClaimHandler(w http.ResponseWriter, r *http.Request) {
 	if r.Method == http.MethodOptions {
-		setCORS(w)
+		shared.SetCORS(w)
 		w.WriteHeader(http.StatusOK)
 		return
 	}
 	if r.Method != http.MethodPost {
-		writeJSON(w, http.StatusMethodNotAllowed, map[string]any{"error": "Gunakan metode POST"})
+		shared.WriteJSON(w, http.StatusMethodNotAllowed, map[string]any{"error": "Use POST method"})
 		return
 	}
 
 	start := time.Now()
-	conn, err := getDB()
+	conn, err := shared.GetDB()
 	if err != nil || conn == nil {
-		writeJSON(w, http.StatusInternalServerError, map[string]any{
-			"error": "Database belum terhubung.",
-		})
+		shared.WriteJSON(w, http.StatusInternalServerError, map[string]any{"error": "Database not connected."})
 		return
 	}
 
 	tx, err := conn.Begin()
 	if err != nil {
-		writeJSON(w, http.StatusInternalServerError, map[string]any{"error": err.Error()})
+		shared.WriteJSON(w, http.StatusInternalServerError, map[string]any{"error": err.Error()})
 		return
 	}
 	defer tx.Rollback()
@@ -37,7 +37,6 @@ func ClaimHandler(w http.ResponseWriter, r *http.Request) {
 	var garageName string
 	var lastClaimTime time.Time
 
-	// Row-Level Locking mencegah race condition saat burst request bersamaan
 	err = tx.QueryRow(`
 		SELECT garage_name, level, cash, coins, fuel, last_claim_time
 		FROM garage_state
@@ -45,7 +44,7 @@ func ClaimHandler(w http.ResponseWriter, r *http.Request) {
 		FOR UPDATE
 	`).Scan(&garageName, &level, &cash, &coins, &fuel, &lastClaimTime)
 	if err != nil {
-		writeJSON(w, http.StatusInternalServerError, map[string]any{"error": err.Error()})
+		shared.WriteJSON(w, http.StatusInternalServerError, map[string]any{"error": err.Error()})
 		return
 	}
 
@@ -55,10 +54,10 @@ func ClaimHandler(w http.ResponseWriter, r *http.Request) {
 		elapsed = 0
 	}
 
-	intervals := int(math.Floor(elapsed / float64(fuelIntervalSeconds)))
-	fuelToAdd := intervals * fuelPerInterval
-	if fuel+fuelToAdd > maxFuel {
-		fuelToAdd = maxFuel - fuel
+	intervals := int(math.Floor(elapsed / float64(shared.FuelIntervalSeconds)))
+	fuelToAdd := intervals * shared.FuelPerInterval
+	if fuel+fuelToAdd > shared.MaxFuel {
+		fuelToAdd = shared.MaxFuel - fuel
 	}
 
 	if fuelToAdd <= 0 {
@@ -68,7 +67,7 @@ func ClaimHandler(w http.ResponseWriter, r *http.Request) {
 		`, fuel)
 		_ = tx.Commit()
 
-		writeJSON(w, http.StatusConflict, map[string]any{
+		shared.WriteJSON(w, http.StatusConflict, map[string]any{
 			"status":  "blocked",
 			"message": "BLOCKED: Race Condition / Duplicate Claim Prevented!",
 			"fuel":    fuel,
@@ -84,7 +83,7 @@ func ClaimHandler(w http.ResponseWriter, r *http.Request) {
 		WHERE user_id = 'player_1'
 	`, newFuel, now)
 	if err != nil {
-		writeJSON(w, http.StatusInternalServerError, map[string]any{"error": err.Error()})
+		shared.WriteJSON(w, http.StatusInternalServerError, map[string]any{"error": err.Error()})
 		return
 	}
 
@@ -94,15 +93,15 @@ func ClaimHandler(w http.ResponseWriter, r *http.Request) {
 	`, fuelToAdd, newFuel)
 
 	if err := tx.Commit(); err != nil {
-		writeJSON(w, http.StatusInternalServerError, map[string]any{"error": err.Error()})
+		shared.WriteJSON(w, http.StatusInternalServerError, map[string]any{"error": err.Error()})
 		return
 	}
 
-	writeJSON(w, http.StatusOK, map[string]any{
+	shared.WriteJSON(w, http.StatusOK, map[string]any{
 		"status":          "claimed",
 		"fuel_claimed":    fuelToAdd,
 		"fuel":            newFuel,
-		"max_fuel":        maxFuel,
+		"max_fuel":        shared.MaxFuel,
 		"last_claim_time": now.Format(time.RFC3339Nano),
 		"message":         "Last Claim Time Updated!",
 		"took_ms":         time.Since(start).Milliseconds(),

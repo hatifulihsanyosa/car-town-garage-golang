@@ -3,34 +3,31 @@ package handler
 import (
 	"net/http"
 	"time"
-)
 
-const (
-	rewardCooldownSeconds = 60
-	rewardCoinsAmount     = 50
+	"cartown-backend/shared"
 )
 
 func RewardHandler(w http.ResponseWriter, r *http.Request) {
 	if r.Method == http.MethodOptions {
-		setCORS(w)
+		shared.SetCORS(w)
 		w.WriteHeader(http.StatusOK)
 		return
 	}
 	if r.Method != http.MethodPost {
-		writeJSON(w, http.StatusMethodNotAllowed, map[string]any{"error": "Gunakan metode POST"})
+		shared.WriteJSON(w, http.StatusMethodNotAllowed, map[string]any{"error": "Use POST method"})
 		return
 	}
 
 	start := time.Now()
-	conn, err := getDB()
+	conn, err := shared.GetDB()
 	if err != nil || conn == nil {
-		writeJSON(w, http.StatusInternalServerError, map[string]any{"error": "Database belum terhubung."})
+		shared.WriteJSON(w, http.StatusInternalServerError, map[string]any{"error": "Database not connected."})
 		return
 	}
 
 	tx, err := conn.Begin()
 	if err != nil {
-		writeJSON(w, http.StatusInternalServerError, map[string]any{"error": err.Error()})
+		shared.WriteJSON(w, http.StatusInternalServerError, map[string]any{"error": err.Error()})
 		return
 	}
 	defer tx.Rollback()
@@ -45,18 +42,18 @@ func RewardHandler(w http.ResponseWriter, r *http.Request) {
 		FOR UPDATE
 	`).Scan(&coins, &lastRewardTime)
 	if err != nil {
-		writeJSON(w, http.StatusInternalServerError, map[string]any{"error": err.Error()})
+		shared.WriteJSON(w, http.StatusInternalServerError, map[string]any{"error": err.Error()})
 		return
 	}
 
 	now := time.Now().UTC()
 	elapsed := now.Sub(lastRewardTime.UTC()).Seconds()
-	if elapsed < float64(rewardCooldownSeconds) {
-		remaining := int(float64(rewardCooldownSeconds) - elapsed)
+	if elapsed < float64(shared.RewardCooldownSeconds) {
+		remaining := int(float64(shared.RewardCooldownSeconds) - elapsed)
 		if remaining < 1 {
 			remaining = 1
 		}
-		writeJSON(w, http.StatusConflict, map[string]any{
+		shared.WriteJSON(w, http.StatusConflict, map[string]any{
 			"status":  "blocked",
 			"message": "BLOCKED: Treasure Box cooldown active / Duplicate claim prevented!",
 			"next_in": remaining,
@@ -65,14 +62,14 @@ func RewardHandler(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	newCoins := coins + rewardCoinsAmount
+	newCoins := coins + shared.RewardCoinsAmount
 	_, err = tx.Exec(`
 		UPDATE garage_state
 		SET coins = $1, last_reward_time = $2, updated_at = $2
 		WHERE user_id = 'player_1'
 	`, newCoins, now)
 	if err != nil {
-		writeJSON(w, http.StatusInternalServerError, map[string]any{"error": err.Error()})
+		shared.WriteJSON(w, http.StatusInternalServerError, map[string]any{"error": err.Error()})
 		return
 	}
 
@@ -82,16 +79,16 @@ func RewardHandler(w http.ResponseWriter, r *http.Request) {
 	`, newCoins)
 
 	if err := tx.Commit(); err != nil {
-		writeJSON(w, http.StatusInternalServerError, map[string]any{"error": err.Error()})
+		shared.WriteJSON(w, http.StatusInternalServerError, map[string]any{"error": err.Error()})
 		return
 	}
 
-	writeJSON(w, http.StatusOK, map[string]any{
+	shared.WriteJSON(w, http.StatusOK, map[string]any{
 		"status":           "claimed",
-		"coins_claimed":    rewardCoinsAmount,
+		"coins_claimed":    shared.RewardCoinsAmount,
 		"coins":            newCoins,
 		"reward_ready":     false,
-		"reward_countdown": rewardCooldownSeconds,
+		"reward_countdown": shared.RewardCooldownSeconds,
 		"message":          "Treasure Box opened! Last Reward Time updated.",
 		"took_ms":          time.Since(start).Milliseconds(),
 	})

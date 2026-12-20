@@ -4,25 +4,21 @@ import (
 	"math"
 	"net/http"
 	"time"
-)
 
-const (
-	fuelIntervalSeconds = 30
-	fuelPerInterval     = 10
-	maxFuel             = 100
+	"cartown-backend/shared"
 )
 
 func StatusHandler(w http.ResponseWriter, r *http.Request) {
 	if r.Method == http.MethodOptions {
-		setCORS(w)
+		shared.SetCORS(w)
 		w.WriteHeader(http.StatusOK)
 		return
 	}
 
-	conn, err := getDB()
+	conn, err := shared.GetDB()
 	if err != nil || conn == nil {
-		writeJSON(w, http.StatusInternalServerError, map[string]any{
-			"error": "Database belum terhubung. Pastikan DATABASE_URL sudah diset di Environment Variables.",
+		shared.WriteJSON(w, http.StatusInternalServerError, map[string]any{
+			"error": "Database not connected. Set DATABASE_URL in Vercel Environment Variables.",
 		})
 		return
 	}
@@ -37,8 +33,8 @@ func StatusHandler(w http.ResponseWriter, r *http.Request) {
 		WHERE user_id = 'player_1'
 	`).Scan(&garageName, &level, &cash, &coins, &fuel, &lastClaimTime, &lastRewardTime)
 	if err != nil {
-		writeJSON(w, http.StatusInternalServerError, map[string]any{
-			"error": "Gagal membaca state garasi: " + err.Error(),
+		shared.WriteJSON(w, http.StatusInternalServerError, map[string]any{
+			"error": "Failed to read garage state: " + err.Error(),
 		})
 		return
 	}
@@ -49,18 +45,18 @@ func StatusHandler(w http.ResponseWriter, r *http.Request) {
 		elapsed = 0
 	}
 
-	intervals := int(math.Floor(elapsed / float64(fuelIntervalSeconds)))
-	pendingFuel := intervals * fuelPerInterval
-	if fuel+pendingFuel > maxFuel {
-		pendingFuel = maxFuel - fuel
+	intervals := int(math.Floor(elapsed / float64(shared.FuelIntervalSeconds)))
+	pendingFuel := intervals * shared.FuelPerInterval
+	if fuel+pendingFuel > shared.MaxFuel {
+		pendingFuel = shared.MaxFuel - fuel
 		if pendingFuel < 0 {
 			pendingFuel = 0
 		}
 	}
 
-	rem := int(elapsed) % fuelIntervalSeconds
-	nextIn := fuelIntervalSeconds - rem
-	if fuel+pendingFuel >= maxFuel {
+	rem := int(elapsed) % shared.FuelIntervalSeconds
+	nextIn := shared.FuelIntervalSeconds - rem
+	if fuel+pendingFuel >= shared.MaxFuel {
 		nextIn = 0
 	}
 
@@ -68,19 +64,19 @@ func StatusHandler(w http.ResponseWriter, r *http.Request) {
 	if rewardElapsed < 0 {
 		rewardElapsed = 0
 	}
-	rewardReady := rewardElapsed >= float64(rewardCooldownSeconds)
+	rewardReady := rewardElapsed >= float64(shared.RewardCooldownSeconds)
 	rewardCountdown := 0
 	if !rewardReady {
-		rewardCountdown = int(math.Ceil(float64(rewardCooldownSeconds) - rewardElapsed))
+		rewardCountdown = int(math.Ceil(float64(shared.RewardCooldownSeconds) - rewardElapsed))
 	}
 
-	writeJSON(w, http.StatusOK, map[string]any{
+	shared.WriteJSON(w, http.StatusOK, map[string]any{
 		"garage_name":      garageName,
 		"level":            level,
 		"cash":             cash,
 		"coins":            coins,
 		"fuel":             fuel,
-		"max_fuel":         maxFuel,
+		"max_fuel":         shared.MaxFuel,
 		"pending_fuel":     pendingFuel,
 		"next_fuel_in":     nextIn,
 		"reward_ready":     rewardReady,
