@@ -13,9 +13,11 @@ import (
 )
 
 const (
-	MaxFuel             = 100
-	FuelIntervalSeconds = 30
-	FuelPerInterval     = 10
+	MaxFuel               = 100
+	FuelIntervalSeconds   = 30
+	FuelPerInterval       = 10
+	RewardCooldownSeconds = 60
+	RewardCoinsAmount     = 50
 )
 
 var (
