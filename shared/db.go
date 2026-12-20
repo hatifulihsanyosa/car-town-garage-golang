@@ -2,56 +2,51 @@ package shared
 
 import (
 	"database/sql"
-	"encoding/json"
-	"net/http"
+	"fmt"
 	"os"
 	"sync"
+	"time"
 
 	_ "github.com/lib/pq"
 )
 
-const (
-	FuelIntervalSeconds   = 30
-	FuelPerInterval       = 10
-	MaxFuel               = 100
-	RewardCooldownSeconds = 60
-	RewardCoinsAmount     = 50
-	RaceFuelCost          = 20
-	RaceCashBonus         = 100
-)
-
 var (
-	db     *sql.DB
-	dbOnce sync.Once
-	dbErr  error
+	dbInstance *sql.DB
+	dbMutex    sync.Mutex
 )
 
 func GetDB() (*sql.DB, error) {
-	dbOnce.Do(func() {
-		dsn := os.Getenv("DATABASE_URL")
-		if dsn == "" {
-			return
-		}
-		db, dbErr = sql.Open("postgres", dsn)
-		if dbErr != nil {
-			return
-		}
-		db.SetMaxOpenConns(10)
-		db.SetMaxIdleConns(5)
-		dbErr = db.Ping()
-	})
-	return db, dbErr
-}
+	dbMutex.Lock()
+	defer dbMutex.Unlock()
 
-func SetCORS(w http.ResponseWriter) {
-	w.Header().Set("Access-Control-Allow-Origin", "*")
-	w.Header().Set("Access-Control-Allow-Methods", "GET, POST, OPTIONS")
-	w.Header().Set("Access-Control-Allow-Headers", "Content-Type")
-	w.Header().Set("Content-Type", "application/json")
-}
+	if dbInstance != nil {
+		if err := dbInstance.Ping(); err == nil {
+			return dbInstance, nil
+		}
+		_ = dbInstance.Close()
+		dbInstance = nil
+	}
 
-func WriteJSON(w http.ResponseWriter, status int, payload any) {
-	SetCORS(w)
-	w.WriteHeader(status)
-	_ = json.NewEncoder(w).Encode(payload)
+	dsn := os.Getenv("DATABASE_URL")
+	if dsn == "" {
+		return nil, fmt.Errorf("DATABASE_URL env is empty")
+	}
+
+	db, err := sql.Open("postgres", dsn)
+	if err != nil {
+		return nil, err
+	}
+
+	// Wajib untuk Vercel Serverless + Supabase Free Tier
+	db.SetMaxOpenConns(1)
+	db.SetMaxIdleConns(0)
+	db.SetConnMaxLifetime(30 * time.Second)
+
+	if err := db.Ping(); err != nil {
+		_ = db.Close()
+		return nil, err
+	}
+
+	dbInstance = db
+	return dbInstance, nil
 }
