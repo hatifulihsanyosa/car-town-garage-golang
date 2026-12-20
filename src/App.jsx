@@ -18,6 +18,58 @@ const formatTimestamp = () => {
   return `${h}:${m}:${s}.${ms}`;
 };
 
+// Simple Retro Sound Generator (Web Audio API - zero external files)
+const playSound = (type) => {
+  try {
+    const AudioCtx = window.AudioContext || window.webkitAudioContext;
+    if (!AudioCtx) return;
+    const ctx = new AudioCtx();
+    const now = ctx.currentTime;
+
+    const osc = ctx.createOscillator();
+    const gain = ctx.createGain();
+    osc.connect(gain);
+    gain.connect(ctx.destination);
+
+    if (type === 'fuel') {
+      osc.type = 'triangle';
+      osc.frequency.setValueAtTime(380, now);
+      osc.frequency.exponentialRampToValueAtTime(760, now + 0.14);
+      gain.gain.setValueAtTime(0.14, now);
+      gain.gain.exponentialRampToValueAtTime(0.001, now + 0.18);
+      osc.start(now);
+      osc.stop(now + 0.19);
+    } else if (type === 'coin') {
+      osc.type = 'sine';
+      osc.frequency.setValueAtTime(880, now);
+      osc.frequency.setValueAtTime(1174, now + 0.08);
+      gain.gain.setValueAtTime(0.12, now);
+      gain.gain.exponentialRampToValueAtTime(0.001, now + 0.28);
+      osc.start(now);
+      osc.stop(now + 0.3);
+    } else if (type === 'race') {
+      osc.type = 'sawtooth';
+      osc.frequency.setValueAtTime(95, now);
+      osc.frequency.exponentialRampToValueAtTime(240, now + 0.45);
+      osc.frequency.exponentialRampToValueAtTime(160, now + 0.9);
+      gain.gain.setValueAtTime(0.09, now);
+      gain.gain.exponentialRampToValueAtTime(0.001, now + 1.0);
+      osc.start(now);
+      osc.stop(now + 1.05);
+    } else if (type === 'blocked') {
+      osc.type = 'square';
+      osc.frequency.setValueAtTime(180, now);
+      osc.frequency.setValueAtTime(140, now + 0.06);
+      gain.gain.setValueAtTime(0.06, now);
+      gain.gain.exponentialRampToValueAtTime(0.001, now + 0.14);
+      osc.start(now);
+      osc.stop(now + 0.15);
+    }
+  } catch {
+    // Ignore audio errors if browser blocks autoplay
+  }
+};
+
 export default function App() {
   const [garage, setGarage] = useState({
     garage_name: 'Retro Car Town Garage',
@@ -140,6 +192,7 @@ export default function App() {
       const prefix = label ? `[${label}] ` : '';
 
       if (res.status === 200) {
+        playSound('fuel');
         setGarage((prev) => ({ ...prev, fuel: data.fuel, pending_fuel: 0, next_fuel_in: 30 }));
         triggerNotice(`+${data.fuel_claimed} Fuel!`, 'emerald');
         addLog(
@@ -147,6 +200,7 @@ export default function App() {
           `${prefix}POST /api/claim - 200 OK | +${data.fuel_claimed} Fuel claimed! ${data.message} (${took}ms)`
         );
       } else if (res.status === 409) {
+        playSound('blocked');
         triggerNotice('Blocked (409)', 'orange');
         addLog(
           'conflict',
@@ -163,7 +217,6 @@ export default function App() {
     }
   };
 
-  // Real-world spam click: tombol TIDAK di-disable saat request berjalan
   const handleClaimFuelDrop = () => {
     if (garage.pending_fuel <= 0) return;
     clickCounterRef.current += 1;
@@ -173,7 +226,6 @@ export default function App() {
     sendSingleClaim(tag);
   };
 
-  // Real-world spam click untuk Treasure Box
   const handleClaimTreasureBox = async () => {
     if (!rewardReady) return;
     clickCounterRef.current += 1;
@@ -188,12 +240,14 @@ export default function App() {
       const took = data.took_ms ?? Math.round(performance.now() - start);
 
       if (res.status === 200) {
+        playSound('coin');
         setGarage((prev) => ({ ...prev, coins: data.coins }));
         setRewardReady(false);
         setRewardCountdown(data.reward_countdown ?? 60);
         triggerNotice(`+${data.coins_claimed} Coins!`, 'amber');
         addLog('ok', `[${tag}] POST /api/reward - 200 OK | +${data.coins_claimed} Coins! ${data.message} (${took}ms)`);
       } else if (res.status === 409) {
+        playSound('blocked');
         triggerNotice('Blocked (409)', 'orange');
         addLog('conflict', `[${tag}] POST /api/reward - 409 Conflict | ${data.message} (${took}ms)`);
       } else {
@@ -214,14 +268,16 @@ export default function App() {
       const took = data.took_ms ?? Math.round(performance.now() - start);
 
       if (res.status === 200) {
+        playSound('race');
         setGarage((prev) => ({ ...prev, fuel: data.fuel, cash: data.cash }));
         addLog(
           'ok',
           `POST /api/race - 200 OK | ${data.message} Fuel: ${data.fuel}, Cash: $${data.cash} (${took}ms)`
         );
         setIsRacing(true);
-        setTimeout(() => setIsRacing(false), 1600);
+        setTimeout(() => setIsRacing(false), 2800);
       } else if (res.status === 409) {
+        playSound('blocked');
         triggerNotice('Need 20 Fuel!', 'orange');
         addLog('conflict', `POST /api/race - 409 Conflict | ${data.message} (${took}ms)`);
       } else {
@@ -345,7 +401,7 @@ export default function App() {
                   />
                 </div>
                 <div className="pointer-events-none opacity-0 group-hover:opacity-100 transition-opacity duration-200 absolute right-0 top-full mt-2 w-60 rounded-xl bg-slate-900 text-white text-[11px] font-normal px-3 py-2 shadow-2xl z-[999]">
-                  Refills <span className="text-amber-300 font-semibold">+10 every 30s</span> (max 100). Try spam-clicking the fuel can or box to test server-side protection!
+                  Refills <span className="text-amber-300 font-semibold">+10 every 30s</span> (max 100).
                 </div>
               </div>
             </div>
@@ -363,9 +419,20 @@ export default function App() {
                 className="absolute inset-0 w-full h-full object-cover"
               />
 
+              {/* Animated Box Shadows passing outside both garage doors */}
+              <div className="pointer-events-none absolute top-[18%] right-[12%] w-[26%] h-[28%] overflow-hidden opacity-60 rotate-[18deg]">
+                <div className="animate-door-shadow w-16 h-full bg-slate-950/75 rounded-sm blur-[2px]" />
+              </div>
+              <div className="pointer-events-none absolute top-[34%] right-[0%] w-[22%] h-[26%] overflow-hidden opacity-55 rotate-[18deg]">
+                <div
+                  className="animate-door-shadow w-14 h-full bg-slate-950/70 rounded-sm blur-[2px]"
+                  style={{ animationDelay: '3.2s' }}
+                />
+              </div>
+
               {/* Subtle Shimmer */}
               <div className="pointer-events-none absolute inset-0 overflow-hidden">
-                <div className="animate-garage-shimmer absolute -inset-y-10 w-1/3 bg-gradient-to-r from-transparent via-white/25 to-transparent" />
+                <div className="animate-garage-shimmer absolute -inset-y-10 w-1/3 bg-gradient-to-r from-transparent via-white/20 to-transparent" />
               </div>
 
               <div className="pointer-events-none absolute inset-0 bg-gradient-to-t from-slate-950/60 via-transparent to-white/5" />
@@ -387,17 +454,17 @@ export default function App() {
                 </div>
               )}
 
-              {/* RACE TRANSITION OVERLAY */}
+              {/* RACE TRANSITION OVERLAY (Slowed to 2.8s) */}
               {isRacing && (
                 <div className="absolute inset-0 z-40 bg-slate-950/85 backdrop-blur-sm flex items-center justify-center overflow-hidden">
                   <div className="animate-speed-line absolute top-[28%] w-48 h-0.5 bg-cyan-300/70 rounded-full" />
                   <div
                     className="animate-speed-line absolute top-[52%] w-64 h-1 bg-white/80 rounded-full"
-                    style={{ animationDelay: '0.15s' }}
+                    style={{ animationDelay: '0.25s' }}
                   />
                   <div
                     className="animate-speed-line absolute top-[72%] w-40 h-0.5 bg-amber-300/70 rounded-full"
-                    style={{ animationDelay: '0.3s' }}
+                    style={{ animationDelay: '0.5s' }}
                   />
                   <div className="absolute top-6 inset-x-0 text-center">
                     <span className="inline-flex items-center gap-2 px-4 py-1 rounded-full bg-white/15 border border-white/30 text-white font-bold tracking-widest text-sm uppercase">
@@ -408,7 +475,7 @@ export default function App() {
                   <img
                     src={ASSETS.carSprite}
                     alt="Racing Car"
-                    className="animate-race-dash w-64 md:w-80 object-contain drop-shadow-[0_12px_28px_rgba(56,189,248,0.65)]"
+                    className="animate-race-dash w-64 md:w-80 object-contain drop-shadow-[0_12px_28px_rgba(239,68,68,0.65)]"
                   />
                 </div>
               )}
@@ -428,7 +495,7 @@ export default function App() {
                 </div>
                 <div className="pointer-events-none opacity-0 group-hover:opacity-100 transition-opacity duration-200 absolute left-0 top-full mt-2 w-56 rounded-xl bg-slate-900/95 text-white text-[11px] leading-relaxed px-3 py-2.5 shadow-xl">
                   <p className="font-semibold text-amber-300 mb-0.5">60s Coin Drop</p>
-                  A Treasure Box drops left of your car every minute. Spam-clicking it is safely blocked by the server.
+                  A Treasure Box drops left of your car every minute. Click it to collect +50 Coins.
                 </div>
               </div>
 
@@ -449,15 +516,15 @@ export default function App() {
                 </div>
                 <div className="pointer-events-none opacity-0 group-hover:opacity-100 transition-opacity duration-200 absolute right-0 top-full mt-2 w-56 rounded-xl bg-slate-900/95 text-white text-[11px] leading-relaxed px-3 py-2.5 shadow-xl">
                   <p className="font-semibold text-emerald-300 mb-0.5">Fuel Canister</p>
-                  Click (or spam-click!) the fuel can on the right of your car to test real-time anti-exploit locking.
+                  Click the fuel can beside your car to refill your tank for street racing.
                 </div>
               </div>
 
-              {/* DROP 1: Clickable Treasure Box (Spam-click enabled) */}
+              {/* DROP 1: Clickable Treasure Box */}
               {rewardReady && (
                 <button
                   onClick={handleClaimTreasureBox}
-                  title="Click (or spam-click) to claim +50 Coins!"
+                  title="Click to claim +50 Coins!"
                   className="group animate-loot-drop absolute bottom-16 left-[15%] z-30 flex flex-col items-center focus:outline-none cursor-pointer"
                 >
                   <span className="mb-1 px-2 py-0.5 rounded-full bg-amber-400 text-slate-950 text-[10px] font-extrabold shadow-md">
@@ -471,10 +538,12 @@ export default function App() {
                 </button>
               )}
 
-              {/* Retro Car Sprite — STATIC + Soft Neon Underglow + Warm Yellow Headlight Glow */}
+              {/* Retro Car Sprite — Soft RED Neon Underglow + Warm Yellow Headlight Glow */}
               <div className="absolute inset-x-0 bottom-12 flex justify-center z-10 pointer-events-none">
                 <div className="relative">
-                  <div className="animate-neon-breath absolute bottom-3 left-1/2 -translate-x-1/2 w-[78%] h-12 rounded-full bg-gradient-to-r from-cyan-400/45 via-sky-400/45 to-fuchsia-400/40 blur-xl" />
+                  {/* Soft Red Neon Underglow */}
+                  <div className="animate-neon-breath absolute bottom-2 left-1/2 -translate-x-1/2 w-[82%] h-12 rounded-full bg-gradient-to-r from-red-600/45 via-rose-500/60 to-red-600/45 blur-xl" />
+                  {/* Warm Yellow Headlight Glow */}
                   <div
                     className="animate-neon-breath absolute -bottom-2 -right-14 w-44 h-24 rounded-full bg-gradient-to-br from-amber-200/55 via-yellow-200/30 to-transparent blur-2xl rotate-[24deg]"
                     style={{ animationDelay: '0.2s' }}
@@ -487,11 +556,11 @@ export default function App() {
                 </div>
               </div>
 
-              {/* DROP 2: Clickable Fuel Canister (Spam-click enabled) */}
+              {/* DROP 2: Clickable Fuel Canister */}
               {garage.pending_fuel > 0 && (
                 <button
                   onClick={handleClaimFuelDrop}
-                  title="Click (or spam-click) to collect fuel!"
+                  title="Click to collect fuel!"
                   className="group animate-loot-drop absolute bottom-16 right-[15%] z-30 flex flex-col items-center focus:outline-none cursor-pointer"
                 >
                   <span className="mb-1 px-2.5 py-0.5 rounded-full bg-emerald-500 text-white text-[10px] font-extrabold shadow-md">
@@ -509,7 +578,7 @@ export default function App() {
               <div className="absolute bottom-3 inset-x-3 z-20 flex items-center justify-between gap-2 rounded-xl bg-white/90 backdrop-blur-md border border-white px-3.5 py-2 text-xs md:text-sm shadow-md">
                 <span className="font-semibold text-slate-700 truncate">
                   {garage.pending_fuel > 0 || rewardReady
-                    ? 'Click dropped items beside your car (spam-click allowed)!'
+                    ? 'Click dropped items beside your car to collect!'
                     : 'All drops collected. Ready to hit the road!'}
                 </span>
                 <button
