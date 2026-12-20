@@ -35,9 +35,19 @@ export default function App() {
   const [isRacing, setIsRacing] = useState(false);
 
   const [logs, setLogs] = useState([]);
-  const [isBusy, setIsBusy] = useState(false);
+  const [isBurstBusy, setIsBurstBusy] = useState(false);
   const [apiConnected, setApiConnected] = useState(null);
+  const [floatingNotice, setFloatingNotice] = useState(null);
   const logEndRef = useRef(null);
+  const clickCounterRef = useRef(0);
+
+  const triggerNotice = useCallback((text, color = 'emerald') => {
+    const id = Date.now() + Math.random();
+    setFloatingNotice({ id, text, color });
+    setTimeout(() => {
+      setFloatingNotice((prev) => (prev?.id === id ? null : prev));
+    }, 1100);
+  }, []);
 
   const addLog = useCallback((type, text) => {
     setLogs((prev) => [
@@ -130,11 +140,14 @@ export default function App() {
       const prefix = label ? `[${label}] ` : '';
 
       if (res.status === 200) {
+        setGarage((prev) => ({ ...prev, fuel: data.fuel, pending_fuel: 0, next_fuel_in: 30 }));
+        triggerNotice(`+${data.fuel_claimed} Fuel!`, 'emerald');
         addLog(
           'ok',
           `${prefix}POST /api/claim - 200 OK | +${data.fuel_claimed} Fuel claimed! ${data.message} (${took}ms)`
         );
       } else if (res.status === 409) {
+        triggerNotice('Blocked (409)', 'orange');
         addLog(
           'conflict',
           `${prefix}POST /api/claim - 409 Conflict | ${data.message} (${took}ms)`
@@ -146,21 +159,28 @@ export default function App() {
         );
       }
     } catch {
-      addLog('error', `${label ? `[${label}] ` : ''}POST /api/claim - Network Error (Go API offline locally).`);
+      addLog('error', `${label ? `[${label}] ` : ''}POST /api/claim - Network Error.`);
     }
   };
 
-  const handleClaimFuelDrop = async () => {
-    if (isBusy || garage.pending_fuel <= 0) return;
-    setIsBusy(true);
-    await sendSingleClaim();
-    await fetchStatus(true);
-    setIsBusy(false);
+  // Real-world spam click: tombol TIDAK di-disable saat request berjalan
+  const handleClaimFuelDrop = () => {
+    if (garage.pending_fuel <= 0) return;
+    clickCounterRef.current += 1;
+    const tag = `CLICK-${clickCounterRef.current}`;
+    triggerNotice('Claiming Fuel...', 'emerald');
+    addLog('info', `[${tag}] Sending POST /api/claim...`);
+    sendSingleClaim(tag);
   };
 
+  // Real-world spam click untuk Treasure Box
   const handleClaimTreasureBox = async () => {
-    if (isBusy || !rewardReady) return;
-    setIsBusy(true);
+    if (!rewardReady) return;
+    clickCounterRef.current += 1;
+    const tag = `BOX-${clickCounterRef.current}`;
+    triggerNotice('Opening Box...', 'amber');
+    addLog('info', `[${tag}] Sending POST /api/reward...`);
+
     const start = performance.now();
     try {
       const res = await fetch('/api/reward', { method: 'POST' });
@@ -171,21 +191,22 @@ export default function App() {
         setGarage((prev) => ({ ...prev, coins: data.coins }));
         setRewardReady(false);
         setRewardCountdown(data.reward_countdown ?? 60);
-        addLog('ok', `POST /api/reward - 200 OK | +${data.coins_claimed} Coins! ${data.message} (${took}ms)`);
+        triggerNotice(`+${data.coins_claimed} Coins!`, 'amber');
+        addLog('ok', `[${tag}] POST /api/reward - 200 OK | +${data.coins_claimed} Coins! ${data.message} (${took}ms)`);
       } else if (res.status === 409) {
-        addLog('conflict', `POST /api/reward - 409 Conflict | ${data.message} (${took}ms)`);
+        triggerNotice('Blocked (409)', 'orange');
+        addLog('conflict', `[${tag}] POST /api/reward - 409 Conflict | ${data.message} (${took}ms)`);
       } else {
-        addLog('error', `POST /api/reward - ${res.status} | ${data.error || 'Request failed'} (${took}ms)`);
+        addLog('error', `[${tag}] POST /api/reward - ${res.status} | ${data.error || 'Request failed'} (${took}ms)`);
       }
     } catch {
-      addLog('error', 'POST /api/reward - Network Error (Go API offline locally).');
+      addLog('error', `[${tag}] POST /api/reward - Network Error.`);
     }
-    setIsBusy(false);
   };
 
   const handleRace = async () => {
-    if (isBusy || isRacing) return;
-    setIsBusy(true);
+    if (isRacing) return;
+    addLog('info', 'Sending POST /api/race...');
     const start = performance.now();
     try {
       const res = await fetch('/api/race', { method: 'POST' });
@@ -201,19 +222,19 @@ export default function App() {
         setIsRacing(true);
         setTimeout(() => setIsRacing(false), 1600);
       } else if (res.status === 409) {
+        triggerNotice('Need 20 Fuel!', 'orange');
         addLog('conflict', `POST /api/race - 409 Conflict | ${data.message} (${took}ms)`);
       } else {
         addLog('error', `POST /api/race - ${res.status} | ${data.error || 'Race failed'} (${took}ms)`);
       }
     } catch {
-      addLog('error', 'POST /api/race - Network Error (Go API offline locally).');
+      addLog('error', 'POST /api/race - Network Error.');
     }
-    setIsBusy(false);
   };
 
   const handleSpamBurst = async () => {
-    if (isBusy) return;
-    setIsBusy(true);
+    if (isBurstBusy) return;
+    setIsBurstBusy(true);
     addLog('info', '⚡ Firing 5x concurrent POST /api/claim via Promise.all()...');
     await Promise.all([
       sendSingleClaim('REQ-1'),
@@ -223,12 +244,12 @@ export default function App() {
       sendSingleClaim('REQ-5'),
     ]);
     await fetchStatus(true);
-    setIsBusy(false);
+    setIsBurstBusy(false);
   };
 
   const handleReset = async () => {
-    if (isBusy) return;
-    setIsBusy(true);
+    if (isBurstBusy) return;
+    setIsBurstBusy(true);
     const start = performance.now();
     try {
       const res = await fetch('/api/dev-reset', { method: 'POST' });
@@ -243,12 +264,13 @@ export default function App() {
         addLog('error', `POST /api/dev-reset - ${res.status} | ${data.error || 'Reset failed'} (${took}ms)`);
       }
     } catch {
-      addLog('error', 'POST /api/dev-reset - Network Error (Go API offline).');
+      addLog('error', 'POST /api/dev-reset - Network Error.');
     }
-    setIsBusy(false);
+    setIsBurstBusy(false);
   };
 
   const fuelPct = Math.min((garage.fuel / (garage.max_fuel || 100)) * 100, 100);
+  const isTankFull = garage.fuel >= garage.max_fuel;
 
   return (
     <div className="min-h-screen bg-gradient-to-br from-[#1f242d] via-[#262c36] to-[#1a1e26] text-slate-800 p-4 md:p-6">
@@ -309,8 +331,10 @@ export default function App() {
                   </span>
                   <span className="flex items-center gap-1 text-slate-500">
                     <Clock className="w-3 h-3" />
-                    {garage.fuel + garage.pending_fuel >= garage.max_fuel
+                    {isTankFull
                       ? 'MAX'
+                      : garage.pending_fuel > 0 && garage.fuel + garage.pending_fuel >= garage.max_fuel
+                      ? 'READY'
                       : `+10 in ${garage.next_fuel_in}s`}
                   </span>
                 </div>
@@ -321,7 +345,7 @@ export default function App() {
                   />
                 </div>
                 <div className="pointer-events-none opacity-0 group-hover:opacity-100 transition-opacity duration-200 absolute right-0 top-full mt-2 w-60 rounded-xl bg-slate-900 text-white text-[11px] font-normal px-3 py-2 shadow-2xl z-[999]">
-                  Refills <span className="text-amber-300 font-semibold">+10 every 30s</span> (max 100). Click the fuel can near your car to collect, or hit Race to spend 20 Fuel and earn $100.
+                  Refills <span className="text-amber-300 font-semibold">+10 every 30s</span> (max 100). Try spam-clicking the fuel can or box to test server-side protection!
                 </div>
               </div>
             </div>
@@ -345,6 +369,23 @@ export default function App() {
               </div>
 
               <div className="pointer-events-none absolute inset-0 bg-gradient-to-t from-slate-950/60 via-transparent to-white/5" />
+
+              {/* Instant Click Feedback Toast */}
+              {floatingNotice && (
+                <div className="pointer-events-none absolute top-16 left-1/2 -translate-x-1/2 z-50">
+                  <span
+                    className={`px-3.5 py-1 rounded-full text-xs font-extrabold shadow-lg border backdrop-blur-md ${
+                      floatingNotice.color === 'orange'
+                        ? 'bg-orange-500/95 text-white border-orange-200'
+                        : floatingNotice.color === 'amber'
+                        ? 'bg-amber-400/95 text-slate-950 border-amber-100'
+                        : 'bg-emerald-500/95 text-white border-emerald-200'
+                    }`}
+                  >
+                    {floatingNotice.text}
+                  </span>
+                </div>
+              )}
 
               {/* RACE TRANSITION OVERLAY */}
               {isRacing && (
@@ -387,7 +428,7 @@ export default function App() {
                 </div>
                 <div className="pointer-events-none opacity-0 group-hover:opacity-100 transition-opacity duration-200 absolute left-0 top-full mt-2 w-56 rounded-xl bg-slate-900/95 text-white text-[11px] leading-relaxed px-3 py-2.5 shadow-xl">
                   <p className="font-semibold text-amber-300 mb-0.5">60s Coin Drop</p>
-                  A Treasure Box drops left of your car every minute. Click it to claim <span className="text-amber-300 font-semibold">+50 Coins</span>.
+                  A Treasure Box drops left of your car every minute. Spam-clicking it is safely blocked by the server.
                 </div>
               </div>
 
@@ -398,23 +439,26 @@ export default function App() {
                   <div className="text-right">
                     <p className="text-[11px] text-emerald-600 font-bold uppercase tracking-wide">Ready Fuel</p>
                     <p className="text-sm font-bold text-slate-900">
-                      {garage.pending_fuel > 0 ? `+${garage.pending_fuel} Fuel` : `In ${garage.next_fuel_in}s`}
+                      {garage.pending_fuel > 0
+                        ? `+${garage.pending_fuel} Fuel`
+                        : isTankFull
+                        ? 'Tank Full'
+                        : `In ${garage.next_fuel_in}s`}
                     </p>
                   </div>
                 </div>
                 <div className="pointer-events-none opacity-0 group-hover:opacity-100 transition-opacity duration-200 absolute right-0 top-full mt-2 w-56 rounded-xl bg-slate-900/95 text-white text-[11px] leading-relaxed px-3 py-2.5 shadow-xl">
                   <p className="font-semibold text-emerald-300 mb-0.5">Fuel Canister</p>
-                  Click the fuel can on the right of your car to fill up your tank.
+                  Click (or spam-click!) the fuel can on the right of your car to test real-time anti-exploit locking.
                 </div>
               </div>
 
-              {/* DROP 1: Clickable Treasure Box */}
+              {/* DROP 1: Clickable Treasure Box (Spam-click enabled) */}
               {rewardReady && (
                 <button
                   onClick={handleClaimTreasureBox}
-                  disabled={isBusy}
-                  title="Click to claim +50 Coins!"
-                  className="group animate-loot-drop absolute bottom-16 left-[15%] z-30 flex flex-col items-center focus:outline-none disabled:opacity-60"
+                  title="Click (or spam-click) to claim +50 Coins!"
+                  className="group animate-loot-drop absolute bottom-16 left-[15%] z-30 flex flex-col items-center focus:outline-none cursor-pointer"
                 >
                   <span className="mb-1 px-2 py-0.5 rounded-full bg-amber-400 text-slate-950 text-[10px] font-extrabold shadow-md">
                     +50 COINS
@@ -422,7 +466,7 @@ export default function App() {
                   <img
                     src={ASSETS.treasureBox}
                     alt="Claim Treasure Box"
-                    className="w-16 h-16 md:w-20 md:h-20 object-contain drop-shadow-[0_10px_14px_rgba(0,0,0,0.65)] transition-transform duration-200 group-hover:scale-110 active:scale-95"
+                    className="w-16 h-16 md:w-20 md:h-20 object-contain drop-shadow-[0_10px_14px_rgba(0,0,0,0.65)] transition-transform duration-100 group-hover:scale-110 active:scale-90"
                   />
                 </button>
               )}
@@ -430,15 +474,11 @@ export default function App() {
               {/* Retro Car Sprite — STATIC + Soft Neon Underglow + Warm Yellow Headlight Glow */}
               <div className="absolute inset-x-0 bottom-12 flex justify-center z-10 pointer-events-none">
                 <div className="relative">
-                  {/* Soft Neon Underglow */}
                   <div className="animate-neon-breath absolute bottom-3 left-1/2 -translate-x-1/2 w-[78%] h-12 rounded-full bg-gradient-to-r from-cyan-400/45 via-sky-400/45 to-fuchsia-400/40 blur-xl" />
-
-                  {/* Warm Yellow Headlight Floor Cast */}
                   <div
                     className="animate-neon-breath absolute -bottom-2 -right-14 w-44 h-24 rounded-full bg-gradient-to-br from-amber-200/55 via-yellow-200/30 to-transparent blur-2xl rotate-[24deg]"
                     style={{ animationDelay: '0.2s' }}
                   />
-
                   <img
                     src={ASSETS.carSprite}
                     alt="Retro Car Sprite"
@@ -447,13 +487,12 @@ export default function App() {
                 </div>
               </div>
 
-              {/* DROP 2: Clickable Fuel Canister */}
+              {/* DROP 2: Clickable Fuel Canister (Spam-click enabled) */}
               {garage.pending_fuel > 0 && (
                 <button
                   onClick={handleClaimFuelDrop}
-                  disabled={isBusy}
-                  title="Click to collect fuel!"
-                  className="group animate-loot-drop absolute bottom-16 right-[15%] z-30 flex flex-col items-center focus:outline-none disabled:opacity-60"
+                  title="Click (or spam-click) to collect fuel!"
+                  className="group animate-loot-drop absolute bottom-16 right-[15%] z-30 flex flex-col items-center focus:outline-none cursor-pointer"
                 >
                   <span className="mb-1 px-2.5 py-0.5 rounded-full bg-emerald-500 text-white text-[10px] font-extrabold shadow-md">
                     +{garage.pending_fuel} FUEL
@@ -461,7 +500,7 @@ export default function App() {
                   <img
                     src={ASSETS.fuelIcon}
                     alt="Claim Fuel Canister"
-                    className="w-16 h-16 md:w-20 md:h-20 object-contain drop-shadow-[0_10px_14px_rgba(0,0,0,0.65)] transition-transform duration-200 group-hover:scale-110 active:scale-95"
+                    className="w-16 h-16 md:w-20 md:h-20 object-contain drop-shadow-[0_10px_14px_rgba(0,0,0,0.65)] transition-transform duration-100 group-hover:scale-110 active:scale-90"
                   />
                 </button>
               )}
@@ -470,12 +509,12 @@ export default function App() {
               <div className="absolute bottom-3 inset-x-3 z-20 flex items-center justify-between gap-2 rounded-xl bg-white/90 backdrop-blur-md border border-white px-3.5 py-2 text-xs md:text-sm shadow-md">
                 <span className="font-semibold text-slate-700 truncate">
                   {garage.pending_fuel > 0 || rewardReady
-                    ? 'Click dropped items beside your car to collect!'
+                    ? 'Click dropped items beside your car (spam-click allowed)!'
                     : 'All drops collected. Ready to hit the road!'}
                 </span>
                 <button
                   onClick={handleRace}
-                  disabled={isBusy || isRacing}
+                  disabled={isRacing}
                   title="Spend 20 Fuel to run a street race and earn $100"
                   className="shrink-0 inline-flex items-center gap-1.5 rounded-lg bg-indigo-600 hover:bg-indigo-500 active:scale-95 disabled:opacity-50 px-3.5 py-1.5 text-xs font-bold text-white shadow-sm transition"
                 >
@@ -489,7 +528,7 @@ export default function App() {
             <div className="flex items-center gap-3">
               <button
                 onClick={handleSpamBurst}
-                disabled={isBusy}
+                disabled={isBurstBusy}
                 title="Testing mode: fire 5 concurrent claim requests"
                 className="flex-1 flex items-center justify-center gap-2 rounded-xl bg-gradient-to-r from-rose-500 to-orange-500 hover:from-rose-400 hover:to-orange-400 active:scale-[0.99] disabled:opacity-50 px-5 py-3 font-bold text-white shadow-lg shadow-black/25 transition"
               >
@@ -499,7 +538,7 @@ export default function App() {
 
               <button
                 onClick={handleReset}
-                disabled={isBusy}
+                disabled={isBurstBusy}
                 title="Reset garage state for testing"
                 className="flex items-center justify-center gap-1.5 rounded-xl bg-white/90 hover:bg-white border border-white/60 disabled:opacity-50 px-5 py-3 text-sm font-semibold text-slate-800 shadow-lg shadow-black/20 transition"
               >
