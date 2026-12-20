@@ -283,7 +283,7 @@ export default function App() {
     if (racePhase !== 'racing') return;
     const loop = setInterval(() => {
       setXpanderPos((prev) => {
-        const next = prev + 1.8; // kecepatan konstan Xpander (bisa dilawan spam cepat)
+        const next = prev + 2.5; // kecepatan konstan Xpander (bisa dilawan spam cepat)
         if (next >= FINISH_LINE) {
           finishRace(false);
           return FINISH_LINE;
