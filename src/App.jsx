@@ -419,17 +419,6 @@ export default function App() {
                 className="absolute inset-0 w-full h-full object-cover"
               />
 
-              {/* Animated Box Shadows passing outside both garage doors */}
-              <div className="pointer-events-none absolute top-[18%] right-[12%] w-[26%] h-[28%] overflow-hidden opacity-60 rotate-[18deg]">
-                <div className="animate-door-shadow w-16 h-full bg-slate-950/75 rounded-sm blur-[2px]" />
-              </div>
-              <div className="pointer-events-none absolute top-[34%] right-[0%] w-[22%] h-[26%] overflow-hidden opacity-55 rotate-[18deg]">
-                <div
-                  className="animate-door-shadow w-14 h-full bg-slate-950/70 rounded-sm blur-[2px]"
-                  style={{ animationDelay: '3.2s' }}
-                />
-              </div>
-
               {/* Subtle Shimmer */}
               <div className="pointer-events-none absolute inset-0 overflow-hidden">
                 <div className="animate-garage-shimmer absolute -inset-y-10 w-1/3 bg-gradient-to-r from-transparent via-white/20 to-transparent" />
@@ -437,11 +426,11 @@ export default function App() {
 
               <div className="pointer-events-none absolute inset-0 bg-gradient-to-t from-slate-950/60 via-transparent to-white/5" />
 
-              {/* Instant Click Feedback Toast */}
+              {/* Instant Click Feedback Toast (font-normal) */}
               {floatingNotice && (
                 <div className="pointer-events-none absolute top-16 left-1/2 -translate-x-1/2 z-50">
                   <span
-                    className={`px-3.5 py-1 rounded-full text-xs font-extrabold shadow-lg border backdrop-blur-md ${
+                    className={`px-3.5 py-1 rounded-full text-xs font-normal shadow-lg border backdrop-blur-md ${
                       floatingNotice.color === 'orange'
                         ? 'bg-orange-500/95 text-white border-orange-200'
                         : floatingNotice.color === 'amber'
