@@ -1,33 +1,33 @@
 package handler
 
 import (
+	"encoding/json"
 	"net/http"
 	"time"
 
-	"cartown-backend/shared"
+	"car-town-garage/shared"
 )
 
 func RaceHandler(w http.ResponseWriter, r *http.Request) {
-	if r.Method == http.MethodOptions {
-		shared.SetCORS(w)
-		w.WriteHeader(http.StatusOK)
-		return
-	}
+	w.Header().Set("Content-Type", "application/json")
 	if r.Method != http.MethodPost {
-		shared.WriteJSON(w, http.StatusMethodNotAllowed, map[string]any{"error": "Use POST method"})
+		w.WriteHeader(http.StatusMethodNotAllowed)
+		json.NewEncoder(w).Encode(map[string]any{"error": "Method not allowed"})
 		return
 	}
 
 	start := time.Now()
-	conn, err := shared.GetDB()
-	if err != nil || conn == nil {
-		shared.WriteJSON(w, http.StatusInternalServerError, map[string]any{"error": "Database not connected."})
+	db, err := shared.GetDB()
+	if err != nil {
+		w.WriteHeader(http.StatusInternalServerError)
+		json.NewEncoder(w).Encode(map[string]any{"error": "Database not connected."})
 		return
 	}
 
-	tx, err := conn.Begin()
+	tx, err := db.Begin()
 	if err != nil {
-		shared.WriteJSON(w, http.StatusInternalServerError, map[string]any{"error": err.Error()})
+		w.WriteHeader(http.StatusInternalServerError)
+		json.NewEncoder(w).Encode(map[string]any{"error": "Failed to start transaction"})
 		return
 	}
 	defer tx.Rollback()
@@ -40,51 +40,55 @@ func RaceHandler(w http.ResponseWriter, r *http.Request) {
 		FOR UPDATE
 	`).Scan(&fuel, &cash)
 	if err != nil {
-		shared.WriteJSON(w, http.StatusInternalServerError, map[string]any{"error": err.Error()})
+		w.WriteHeader(http.StatusInternalServerError)
+		json.NewEncoder(w).Encode(map[string]any{"error": "Failed to read garage state"})
 		return
 	}
 
-	if fuel < shared.RaceFuelCost {
-		shared.WriteJSON(w, http.StatusConflict, map[string]any{
-			"status":  "blocked",
+	if fuel < 20 {
+		_, _ = tx.Exec(`
+			INSERT INTO claim_audit_logs (user_id, fuel_claimed, fuel_after, status, message)
+			VALUES ('player_1', 0, $1, '409_BLOCKED', 'BLOCKED: Not enough fuel to start drag race.')
+		`, fuel)
+		_ = tx.Commit()
+
+		w.WriteHeader(http.StatusConflict)
+		json.NewEncoder(w).Encode(map[string]any{
 			"message": "Not enough fuel! Need at least 20 Fuel to race.",
 			"fuel":    fuel,
-			"cash":    cash,
 			"took_ms": time.Since(start).Milliseconds(),
 		})
 		return
 	}
 
-	newFuel := fuel - shared.RaceFuelCost
-	newCash := cash + shared.RaceCashBonus
-
+	newFuel := fuel - 20
 	_, err = tx.Exec(`
 		UPDATE garage_state
-		SET fuel = $1, cash = $2, updated_at = NOW()
+		SET fuel = $1, updated_at = NOW()
 		WHERE user_id = 'player_1'
-	`, newFuel, newCash)
+	`, newFuel)
 	if err != nil {
-		shared.WriteJSON(w, http.StatusInternalServerError, map[string]any{"error": err.Error()})
+		w.WriteHeader(http.StatusInternalServerError)
+		json.NewEncoder(w).Encode(map[string]any{"error": "Failed to deduct fuel"})
 		return
 	}
 
 	_, _ = tx.Exec(`
 		INSERT INTO claim_audit_logs (user_id, fuel_claimed, fuel_after, status, message)
-		VALUES ('player_1', -20, $1, '200_RACE', 'Race finished! -20 Fuel, +$100 Cash earned.')
+		VALUES ('player_1', -20, $1, '200_RACE_START', 'Drag Race started! -20 Fuel deducted.')
 	`, newFuel)
 
 	if err := tx.Commit(); err != nil {
-		shared.WriteJSON(w, http.StatusInternalServerError, map[string]any{"error": err.Error()})
+		w.WriteHeader(http.StatusInternalServerError)
+		json.NewEncoder(w).Encode(map[string]any{"error": "Failed to commit transaction"})
 		return
 	}
 
-	shared.WriteJSON(w, http.StatusOK, map[string]any{
-		"status":      "raced",
-		"fuel_used":   shared.RaceFuelCost,
-		"cash_earned": shared.RaceCashBonus,
-		"fuel":        newFuel,
-		"cash":        newCash,
-		"message":     "Race finished! -20 Fuel, +$100 Cash earned.",
-		"took_ms":     time.Since(start).Milliseconds(),
+	w.WriteHeader(http.StatusOK)
+	json.NewEncoder(w).Encode(map[string]any{
+		"message": "Race started! -20 Fuel deducted. Win to earn +$100!",
+		"fuel":    newFuel,
+		"cash":    cash,
+		"took_ms": time.Since(start).Milliseconds(),
 	})
 }

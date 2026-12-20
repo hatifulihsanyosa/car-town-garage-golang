@@ -1,5 +1,5 @@
 ﻿import { useEffect, useState, useRef, useCallback } from 'react';
-import { RefreshCw, Flame, Terminal, Clock, Trash2, Sparkles, User, Flag } from 'lucide-react';
+import { RefreshCw, Flame, Terminal, Clock, Trash2, Sparkles, User, Flag, Trophy, ArrowRight } from 'lucide-react';
 
 const ASSETS = {
   garageBg: 'https://res.cloudinary.com/cbraep73/image/upload/v1797766854/gambar-garasi-cartown.jpg',
@@ -7,7 +7,13 @@ const ASSETS = {
   treasureBox: 'https://res.cloudinary.com/cbraep73/image/upload/v1797766854/icon-treasurebox-cartown.png',
   coinIcon: 'https://res.cloudinary.com/cbraep73/image/upload/v1797766854/icon-coin-cartown.png',
   fuelIcon: 'https://res.cloudinary.com/cbraep73/image/upload/v1797766854/icon-fuelcan-cartown.png',
+  // 2D Drag Race Assets
+  dragTrack: 'https://res.cloudinary.com/cbraep73/image/upload/v1797807730/gambar-trek-cartown.jpg',
+  mustangDrag: 'https://res.cloudinary.com/cbraep73/image/upload/v1797807730/mobil-mustangdrag-cartown.png',
+  xpanderDrag: 'https://res.cloudinary.com/cbraep73/image/upload/v1797807730/mobil-xpanderdrag-cartown.png',
 };
+
+const FINISH_LINE = 76; // persentase posisi `left` untuk garis finish
 
 const formatTimestamp = () => {
   const now = new Date();
@@ -18,7 +24,7 @@ const formatTimestamp = () => {
   return `${h}:${m}:${s}.${ms}`;
 };
 
-// Simple Retro Sound Generator (Web Audio API - zero external files)
+// Simple Retro Sound Generator (Web Audio API)
 const playSound = (type) => {
   try {
     const AudioCtx = window.AudioContext || window.webkitAudioContext;
@@ -50,12 +56,42 @@ const playSound = (type) => {
     } else if (type === 'race') {
       osc.type = 'sawtooth';
       osc.frequency.setValueAtTime(95, now);
-      osc.frequency.exponentialRampToValueAtTime(240, now + 0.45);
-      osc.frequency.exponentialRampToValueAtTime(160, now + 0.9);
-      gain.gain.setValueAtTime(0.09, now);
-      gain.gain.exponentialRampToValueAtTime(0.001, now + 1.0);
+      osc.frequency.exponentialRampToValueAtTime(240, now + 0.35);
+      gain.gain.setValueAtTime(0.08, now);
+      gain.gain.exponentialRampToValueAtTime(0.001, now + 0.45);
       osc.start(now);
-      osc.stop(now + 1.05);
+      osc.stop(now + 0.48);
+    } else if (type === 'beep') {
+      osc.type = 'sine';
+      osc.frequency.setValueAtTime(520, now);
+      gain.gain.setValueAtTime(0.09, now);
+      gain.gain.exponentialRampToValueAtTime(0.001, now + 0.12);
+      osc.start(now);
+      osc.stop(now + 0.14);
+    } else if (type === 'go') {
+      osc.type = 'triangle';
+      osc.frequency.setValueAtTime(880, now);
+      gain.gain.setValueAtTime(0.14, now);
+      gain.gain.exponentialRampToValueAtTime(0.001, now + 0.28);
+      osc.start(now);
+      osc.stop(now + 0.3);
+    } else if (type === 'tap') {
+      osc.type = 'sawtooth';
+      osc.frequency.setValueAtTime(160 + Math.random() * 60, now);
+      gain.gain.setValueAtTime(0.04, now);
+      gain.gain.exponentialRampToValueAtTime(0.001, now + 0.06);
+      osc.start(now);
+      osc.stop(now + 0.07);
+    } else if (type === 'win') {
+      osc.type = 'triangle';
+      osc.frequency.setValueAtTime(523, now);
+      osc.frequency.setValueAtTime(659, now + 0.1);
+      osc.frequency.setValueAtTime(784, now + 0.2);
+      osc.frequency.setValueAtTime(1046, now + 0.32);
+      gain.gain.setValueAtTime(0.14, now);
+      gain.gain.exponentialRampToValueAtTime(0.001, now + 0.55);
+      osc.start(now);
+      osc.stop(now + 0.58);
     } else if (type === 'blocked') {
       osc.type = 'square';
       osc.frequency.setValueAtTime(180, now);
@@ -84,7 +120,14 @@ export default function App() {
 
   const [rewardReady, setRewardReady] = useState(true);
   const [rewardCountdown, setRewardCountdown] = useState(0);
-  const [isRacing, setIsRacing] = useState(false);
+
+  // Drag Race Mini-Game States
+  const [racePhase, setRacePhase] = useState('idle'); // 'idle' | 'countdown' | 'racing' | 'finished'
+  const [raceCountdown, setRaceCountdown] = useState(3);
+  const [playerPos, setPlayerPos] = useState(2);
+  const [xpanderPos, setXpanderPos] = useState(2);
+  const [raceResult, setRaceResult] = useState(null); // 'win' | 'lose' | null
+  const raceEndedRef = useRef(false);
 
   const [logs, setLogs] = useState([]);
   const [isBurstBusy, setIsBurstBusy] = useState(false);
@@ -92,6 +135,8 @@ export default function App() {
   const [floatingNotice, setFloatingNotice] = useState(null);
   const logEndRef = useRef(null);
   const clickCounterRef = useRef(0);
+
+  const isRaceActive = racePhase !== 'idle';
 
   const triggerNotice = useCallback((text, color = 'emerald') => {
     const id = Date.now() + Math.random();
@@ -183,6 +228,98 @@ export default function App() {
     logEndRef.current?.scrollIntoView({ behavior: 'smooth' });
   }, [logs]);
 
+  // Finish race & report result to backend Go
+  const finishRace = useCallback(async (won) => {
+    if (raceEndedRef.current) return;
+    raceEndedRef.current = true;
+    setRacePhase('finished');
+    setRaceResult(won ? 'win' : 'lose');
+
+    if (won) {
+      playSound('win');
+    } else {
+      playSound('blocked');
+    }
+
+    const start = performance.now();
+    try {
+      const res = await fetch('/api/race-finish', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ won }),
+      });
+      const data = await res.json();
+      const took = data.took_ms ?? Math.round(performance.now() - start);
+
+      if (res.ok) {
+        setGarage((prev) => ({ ...prev, cash: data.cash }));
+        addLog(
+          won ? 'ok' : 'conflict',
+          `POST /api/race-finish - 200 OK | ${data.message} Cash: $${data.cash} (${took}ms)`
+        );
+      } else {
+        addLog('error', `POST /api/race-finish - ${res.status} | ${data.error || 'Failed'} (${took}ms)`);
+      }
+    } catch {
+      addLog('error', 'POST /api/race-finish - Network Error.');
+    }
+  }, [addLog]);
+
+  // Countdown Effect
+  useEffect(() => {
+    if (racePhase !== 'countdown') return;
+    if (raceCountdown <= 0) {
+      playSound('go');
+      setRacePhase('racing');
+      return;
+    }
+    playSound('beep');
+    const t = setTimeout(() => setRaceCountdown((c) => c - 1), 750);
+    return () => clearTimeout(t);
+  }, [racePhase, raceCountdown]);
+
+  // AI Xpander Movement Loop
+  useEffect(() => {
+    if (racePhase !== 'racing') return;
+    const loop = setInterval(() => {
+      setXpanderPos((prev) => {
+        const next = prev + 1.05; // kecepatan konstan Xpander (bisa dilawan spam cepat)
+        if (next >= FINISH_LINE) {
+          finishRace(false);
+          return FINISH_LINE;
+        }
+        return next;
+      });
+    }, 60);
+    return () => clearInterval(loop);
+  }, [racePhase, finishRace]);
+
+  // Player Gas Handler (Keyboard ArrowRight & Tap Button)
+  const boostPlayer = useCallback(() => {
+    if (racePhase !== 'racing' || raceEndedRef.current) return;
+    playSound('tap');
+    setPlayerPos((prev) => {
+      const next = prev + 4.2; // tiap spam → maju 4.2%
+      if (next >= FINISH_LINE) {
+        finishRace(true);
+        return FINISH_LINE;
+      }
+      return next;
+    });
+  }, [racePhase, finishRace]);
+
+  useEffect(() => {
+    if (racePhase !== 'racing') return;
+    const onKeyDown = (e) => {
+      if (e.key === 'ArrowRight') {
+        e.preventDefault();
+        if (!e.repeat) boostPlayer(); // cegah tahan tombol (wajib spam!)
+      }
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [racePhase, boostPlayer]);
+
   const sendSingleClaim = async (label = '') => {
     const start = performance.now();
     try {
@@ -259,7 +396,7 @@ export default function App() {
   };
 
   const handleRace = async () => {
-    if (isRacing) return;
+    if (isRaceActive) return;
     addLog('info', 'Sending POST /api/race...');
     const start = performance.now();
     try {
@@ -269,13 +406,18 @@ export default function App() {
 
       if (res.status === 200) {
         playSound('race');
-        setGarage((prev) => ({ ...prev, fuel: data.fuel, cash: data.cash }));
+        setGarage((prev) => ({ ...prev, fuel: data.fuel }));
         addLog(
           'ok',
-          `POST /api/race - 200 OK | ${data.message} Fuel: ${data.fuel}, Cash: $${data.cash} (${took}ms)`
+          `POST /api/race - 200 OK | ${data.message} Fuel: ${data.fuel} (${took}ms)`
         );
-        setIsRacing(true);
-        setTimeout(() => setIsRacing(false), 2800);
+        // Mulai 2D Drag Race Mini-Game
+        raceEndedRef.current = false;
+        setRaceResult(null);
+        setPlayerPos(2);
+        setXpanderPos(2);
+        setRaceCountdown(3);
+        setRacePhase('countdown');
       } else if (res.status === 409) {
         playSound('blocked');
         triggerNotice('Need 20 Fuel!', 'orange');
@@ -288,8 +430,15 @@ export default function App() {
     }
   };
 
+  const closeRaceOverlay = () => {
+    setRacePhase('idle');
+    setRaceResult(null);
+    setPlayerPos(2);
+    setXpanderPos(2);
+  };
+
   const handleSpamBurst = async () => {
-    if (isBurstBusy) return;
+    if (isBurstBusy || isRaceActive) return;
     setIsBurstBusy(true);
     addLog('info', '⚡ Firing 5x concurrent POST /api/claim via Promise.all()...');
     await Promise.all([
@@ -304,7 +453,7 @@ export default function App() {
   };
 
   const handleReset = async () => {
-    if (isBurstBusy) return;
+    if (isBurstBusy || isRaceActive) return;
     setIsBurstBusy(true);
     const start = performance.now();
     try {
@@ -365,7 +514,7 @@ export default function App() {
                 <span className="text-emerald-600 mr-1">$</span>
                 {garage.cash?.toLocaleString()}
                 <div className="pointer-events-none opacity-0 group-hover:opacity-100 transition-opacity duration-200 absolute right-0 top-full mt-2 w-48 rounded-xl bg-slate-900 text-white text-[11px] font-normal px-3 py-2 shadow-2xl z-[999]">
-                  Earned from street races (+$100 per race).
+                  Earned by winning drag races (+$100 per win).
                 </div>
               </div>
 
@@ -410,183 +559,263 @@ export default function App() {
 
         {/* MAIN GRID */}
         <div className="relative z-10 grid grid-cols-1 lg:grid-cols-12 gap-5">
-          {/* CENTER GARAGE VISUAL */}
+          {/* CENTER GARAGE / DRAG RACE VISUAL */}
           <section className="lg:col-span-7 space-y-4">
             <div className="relative rounded-2xl overflow-hidden border border-white/25 shadow-[0_18px_48px_rgba(0,0,0,0.4)] bg-slate-900 aspect-[16/10]">
-              <img
-                src={ASSETS.garageBg}
-                alt="Car Town Garage Background"
-                className="absolute inset-0 w-full h-full object-cover"
-              />
-
-              {/* Subtle Shimmer */}
-              <div className="pointer-events-none absolute inset-0 overflow-hidden">
-                <div className="animate-garage-shimmer absolute -inset-y-10 w-1/3 bg-gradient-to-r from-transparent via-white/20 to-transparent" />
-              </div>
-
-              <div className="pointer-events-none absolute inset-0 bg-gradient-to-t from-slate-950/60 via-transparent to-white/5" />
-
-              {/* Instant Click Feedback Toast (font-normal) */}
-              {floatingNotice && (
-                <div className="pointer-events-none absolute top-16 left-1/2 -translate-x-1/2 z-50">
-                  <span
-                    className={`px-3.5 py-1 rounded-full text-xs font-normal shadow-lg border backdrop-blur-md ${
-                      floatingNotice.color === 'orange'
-                        ? 'bg-orange-500/95 text-white border-orange-200'
-                        : floatingNotice.color === 'amber'
-                        ? 'bg-amber-400/95 text-slate-950 border-amber-100'
-                        : 'bg-emerald-500/95 text-white border-emerald-200'
-                    }`}
-                  >
-                    {floatingNotice.text}
-                  </span>
-                </div>
-              )}
-
-              {/* RACE TRANSITION OVERLAY (Slowed to 2.8s) */}
-              {isRacing && (
-                <div className="absolute inset-0 z-40 bg-slate-950/85 backdrop-blur-sm flex items-center justify-center overflow-hidden">
-                  <div className="animate-speed-line absolute top-[28%] w-48 h-0.5 bg-cyan-300/70 rounded-full" />
-                  <div
-                    className="animate-speed-line absolute top-[52%] w-64 h-1 bg-white/80 rounded-full"
-                    style={{ animationDelay: '0.25s' }}
+              {/* GARAGE VIEW */}
+              {!isRaceActive && (
+                <>
+                  <img
+                    src={ASSETS.garageBg}
+                    alt="Car Town Garage Background"
+                    className="absolute inset-0 w-full h-full object-cover"
                   />
-                  <div
-                    className="animate-speed-line absolute top-[72%] w-40 h-0.5 bg-amber-300/70 rounded-full"
-                    style={{ animationDelay: '0.5s' }}
-                  />
-                  <div className="absolute top-6 inset-x-0 text-center">
-                    <span className="inline-flex items-center gap-2 px-4 py-1 rounded-full bg-white/15 border border-white/30 text-white font-bold tracking-widest text-sm uppercase">
-                      <Flag className="w-4 h-4 text-emerald-400" />
-                      Street Race In Progress...
+
+                  <div className="pointer-events-none absolute inset-0 overflow-hidden">
+                    <div className="animate-garage-shimmer absolute -inset-y-10 w-1/3 bg-gradient-to-r from-transparent via-white/20 to-transparent" />
+                  </div>
+
+                  <div className="pointer-events-none absolute inset-0 bg-gradient-to-t from-slate-950/60 via-transparent to-white/5" />
+
+                  {floatingNotice && (
+                    <div className="pointer-events-none absolute top-16 left-1/2 -translate-x-1/2 z-50">
+                      <span
+                        className={`px-3.5 py-1 rounded-full text-xs font-normal shadow-lg border backdrop-blur-md ${
+                          floatingNotice.color === 'orange'
+                            ? 'bg-orange-500/95 text-white border-orange-200'
+                            : floatingNotice.color === 'amber'
+                            ? 'bg-amber-400/95 text-slate-950 border-amber-100'
+                            : 'bg-emerald-500/95 text-white border-emerald-200'
+                        }`}
+                      >
+                        {floatingNotice.text}
+                      </span>
+                    </div>
+                  )}
+
+                  {/* Top Left Guide: Mini Reward */}
+                  <div className="group absolute top-4 left-4 z-20">
+                    <div className="flex items-center gap-2.5 rounded-2xl bg-white/90 backdrop-blur-md border border-white px-3 py-2 shadow-lg cursor-help">
+                      <img src={ASSETS.treasureBox} alt="Reward Box" className="w-8 h-8 object-contain" />
+                      <div>
+                        <p className="text-[11px] text-amber-600 font-bold uppercase tracking-wide flex items-center gap-1">
+                          <Sparkles className="w-3 h-3" /> Mini Reward
+                        </p>
+                        <p className="text-xs font-semibold text-slate-700">
+                          {rewardReady ? 'Box dropped! Click it' : `Next drop in ${rewardCountdown}s`}
+                        </p>
+                      </div>
+                    </div>
+                  </div>
+
+                  {/* Top Right Guide: Ready Fuel */}
+                  <div className="group absolute top-4 right-4 z-20">
+                    <div className="flex items-center gap-2.5 rounded-2xl bg-white/90 backdrop-blur-md border border-white px-3 py-2 shadow-lg cursor-help">
+                      <img src={ASSETS.fuelIcon} alt="Fuel Canister" className="w-8 h-8 object-contain" />
+                      <div className="text-right">
+                        <p className="text-[11px] text-emerald-600 font-bold uppercase tracking-wide">Ready Fuel</p>
+                        <p className="text-sm font-bold text-slate-900">
+                          {garage.pending_fuel > 0
+                            ? `+${garage.pending_fuel} Fuel`
+                            : isTankFull
+                            ? 'Tank Full'
+                            : `In ${garage.next_fuel_in}s`}
+                        </p>
+                      </div>
+                    </div>
+                  </div>
+
+                  {/* DROP 1: Treasure Box */}
+                  {rewardReady && (
+                    <button
+                      onClick={handleClaimTreasureBox}
+                      title="Click to claim +50 Coins!"
+                      className="group animate-loot-drop absolute bottom-16 left-[15%] z-30 flex flex-col items-center focus:outline-none cursor-pointer"
+                    >
+                      <span className="mb-1 px-2 py-0.5 rounded-full bg-amber-400 text-slate-950 text-[10px] font-extrabold shadow-md">
+                        +50 COINS
+                      </span>
+                      <img
+                        src={ASSETS.treasureBox}
+                        alt="Claim Treasure Box"
+                        className="w-16 h-16 md:w-20 md:h-20 object-contain drop-shadow-[0_10px_14px_rgba(0,0,0,0.65)] transition-transform duration-100 group-hover:scale-110 active:scale-90"
+                      />
+                    </button>
+                  )}
+
+                  {/* Retro Car Sprite + Soft Red Neon */}
+                  <div className="absolute inset-x-0 bottom-12 flex justify-center z-10 pointer-events-none">
+                    <div className="relative">
+                      <div className="animate-neon-breath absolute bottom-2 left-1/2 -translate-x-1/2 w-[82%] h-12 rounded-full bg-gradient-to-r from-red-600/45 via-rose-500/60 to-red-600/45 blur-xl" />
+                      <div
+                        className="animate-neon-breath absolute -bottom-2 -right-14 w-44 h-24 rounded-full bg-gradient-to-br from-amber-200/55 via-yellow-200/30 to-transparent blur-2xl rotate-[24deg]"
+                        style={{ animationDelay: '0.2s' }}
+                      />
+                      <img
+                        src={ASSETS.carSprite}
+                        alt="Retro Car Sprite"
+                        className="relative z-10 w-56 md:w-72 object-contain drop-shadow-[0_16px_22px_rgba(0,0,0,0.55)]"
+                      />
+                    </div>
+                  </div>
+
+                  {/* DROP 2: Fuel Canister */}
+                  {garage.pending_fuel > 0 && (
+                    <button
+                      onClick={handleClaimFuelDrop}
+                      title="Click to collect fuel!"
+                      className="group animate-loot-drop absolute bottom-16 right-[15%] z-30 flex flex-col items-center focus:outline-none cursor-pointer"
+                    >
+                      <span className="mb-1 px-2.5 py-0.5 rounded-full bg-emerald-500 text-white text-[10px] font-extrabold shadow-md">
+                        +{garage.pending_fuel} FUEL
+                      </span>
+                      <img
+                        src={ASSETS.fuelIcon}
+                        alt="Claim Fuel Canister"
+                        className="w-16 h-16 md:w-20 md:h-20 object-contain drop-shadow-[0_10px_14px_rgba(0,0,0,0.65)] transition-transform duration-100 group-hover:scale-110 active:scale-90"
+                      />
+                    </button>
+                  )}
+
+                  {/* Bottom In-Game Bar */}
+                  <div className="absolute bottom-3 inset-x-3 z-20 flex items-center justify-between gap-2 rounded-xl bg-white/90 backdrop-blur-md border border-white px-3.5 py-2 text-xs md:text-sm shadow-md">
+                    <span className="font-semibold text-slate-700 truncate">
+                      {garage.pending_fuel > 0 || rewardReady
+                        ? 'Click dropped items beside your car to collect!'
+                        : 'All drops collected. Ready to hit the road!'}
                     </span>
+                    <button
+                      onClick={handleRace}
+                      className="shrink-0 inline-flex items-center gap-1.5 rounded-lg bg-indigo-600 hover:bg-indigo-500 active:scale-95 px-3.5 py-1.5 text-xs font-bold text-white shadow-sm transition"
+                    >
+                      <Flag className="w-3.5 h-3.5" />
+                      Race (-20 Fuel / Win +$100)
+                    </button>
                   </div>
-                  <img
-                    src={ASSETS.carSprite}
-                    alt="Racing Car"
-                    className="animate-race-dash w-64 md:w-80 object-contain drop-shadow-[0_12px_28px_rgba(239,68,68,0.65)]"
-                  />
-                </div>
+                </>
               )}
 
-              {/* Top Left Guide: Mini Reward */}
-              <div className="group absolute top-4 left-4 z-20">
-                <div className="flex items-center gap-2.5 rounded-2xl bg-white/90 backdrop-blur-md border border-white px-3 py-2 shadow-lg cursor-help">
-                  <img src={ASSETS.treasureBox} alt="Reward Box" className="w-8 h-8 object-contain" />
-                  <div>
-                    <p className="text-[11px] text-amber-600 font-bold uppercase tracking-wide flex items-center gap-1">
-                      <Sparkles className="w-3 h-3" /> Mini Reward
-                    </p>
-                    <p className="text-xs font-semibold text-slate-700">
-                      {rewardReady ? 'Box dropped! Click it' : `Next drop in ${rewardCountdown}s`}
-                    </p>
-                  </div>
-                </div>
-                <div className="pointer-events-none opacity-0 group-hover:opacity-100 transition-opacity duration-200 absolute left-0 top-full mt-2 w-56 rounded-xl bg-slate-900/95 text-white text-[11px] leading-relaxed px-3 py-2.5 shadow-xl">
-                  <p className="font-semibold text-amber-300 mb-0.5">60s Coin Drop</p>
-                  A Treasure Box drops left of your car every minute. Click it to collect +50 Coins.
-                </div>
-              </div>
-
-              {/* Top Right Guide: Ready Fuel */}
-              <div className="group absolute top-4 right-4 z-20">
-                <div className="flex items-center gap-2.5 rounded-2xl bg-white/90 backdrop-blur-md border border-white px-3 py-2 shadow-lg cursor-help">
-                  <img src={ASSETS.fuelIcon} alt="Fuel Canister" className="w-8 h-8 object-contain" />
-                  <div className="text-right">
-                    <p className="text-[11px] text-emerald-600 font-bold uppercase tracking-wide">Ready Fuel</p>
-                    <p className="text-sm font-bold text-slate-900">
-                      {garage.pending_fuel > 0
-                        ? `+${garage.pending_fuel} Fuel`
-                        : isTankFull
-                        ? 'Tank Full'
-                        : `In ${garage.next_fuel_in}s`}
-                    </p>
-                  </div>
-                </div>
-                <div className="pointer-events-none opacity-0 group-hover:opacity-100 transition-opacity duration-200 absolute right-0 top-full mt-2 w-56 rounded-xl bg-slate-900/95 text-white text-[11px] leading-relaxed px-3 py-2.5 shadow-xl">
-                  <p className="font-semibold text-emerald-300 mb-0.5">Fuel Canister</p>
-                  Click the fuel can beside your car to refill your tank for street racing.
-                </div>
-              </div>
-
-              {/* DROP 1: Clickable Treasure Box */}
-              {rewardReady && (
-                <button
-                  onClick={handleClaimTreasureBox}
-                  title="Click to claim +50 Coins!"
-                  className="group animate-loot-drop absolute bottom-16 left-[15%] z-30 flex flex-col items-center focus:outline-none cursor-pointer"
-                >
-                  <span className="mb-1 px-2 py-0.5 rounded-full bg-amber-400 text-slate-950 text-[10px] font-extrabold shadow-md">
-                    +50 COINS
-                  </span>
+              {/* 2D PLAYABLE DRAG RACE VIEW */}
+              {isRaceActive && (
+                <div className="absolute inset-0 z-40">
                   <img
-                    src={ASSETS.treasureBox}
-                    alt="Claim Treasure Box"
-                    className="w-16 h-16 md:w-20 md:h-20 object-contain drop-shadow-[0_10px_14px_rgba(0,0,0,0.65)] transition-transform duration-100 group-hover:scale-110 active:scale-90"
+                    src={ASSETS.dragTrack}
+                    alt="Drag Race Strip"
+                    className="absolute inset-0 w-full h-full object-cover"
                   />
-                </button>
-              )}
 
-              {/* Retro Car Sprite — Soft RED Neon Underglow + Warm Yellow Headlight Glow */}
-              <div className="absolute inset-x-0 bottom-12 flex justify-center z-10 pointer-events-none">
-                <div className="relative">
-                  {/* Soft Red Neon Underglow */}
-                  <div className="animate-neon-breath absolute bottom-2 left-1/2 -translate-x-1/2 w-[82%] h-12 rounded-full bg-gradient-to-r from-red-600/45 via-rose-500/60 to-red-600/45 blur-xl" />
-                  {/* Warm Yellow Headlight Glow */}
+                  {/* Garis Finish Checkered di Ujung Kanan */}
                   <div
-                    className="animate-neon-breath absolute -bottom-2 -right-14 w-44 h-24 rounded-full bg-gradient-to-br from-amber-200/55 via-yellow-200/30 to-transparent blur-2xl rotate-[24deg]"
-                    style={{ animationDelay: '0.2s' }}
+                    className="absolute top-[58%] bottom-[4%] w-3 z-10 border-l-2 border-r-2 border-white/80"
+                    style={{
+                      left: `${FINISH_LINE + 10}%`,
+                      backgroundImage:
+                        'repeating-linear-gradient(0deg, #fff 0px, #fff 8px, #0f172a 8px, #0f172a 16px)',
+                    }}
                   />
-                  <img
-                    src={ASSETS.carSprite}
-                    alt="Retro Car Sprite"
-                    className="relative z-10 w-56 md:w-72 object-contain drop-shadow-[0_16px_22px_rgba(0,0,0,0.55)]"
-                  />
+
+                  {/* Top HUD Status */}
+                  <div className="absolute top-3 inset-x-3 z-20 flex items-center justify-between">
+                    <span className="px-3 py-1 rounded-full bg-slate-900/80 border border-white/25 text-white text-xs font-bold backdrop-blur-sm">
+                      Mustang (YOU) vs Xpander (AI)
+                    </span>
+                    {racePhase === 'racing' && (
+                      <span className="px-3 py-1 rounded-full bg-amber-400 text-slate-950 text-xs font-extrabold shadow-lg animate-pulse">
+                        SPAM [→] ARROW!
+                      </span>
+                    )}
+                  </div>
+
+                  {/* Lane 1 (Atas): Mitsubishi Xpander AI */}
+                  <div
+                    className="absolute bottom-[22%] z-20 w-[26%] transition-[left] duration-75 ease-linear"
+                    style={{ left: `${xpanderPos}%` }}
+                  >
+                    <span className="block text-center text-[10px] font-bold text-sky-200 drop-shadow mb-0.5">
+                      Xpander AI
+                    </span>
+                    <img
+                      src={ASSETS.xpanderDrag}
+                      alt="Mitsubishi Xpander Opponent"
+                      className="w-full object-contain drop-shadow-[0_6px_8px_rgba(0,0,0,0.7)]"
+                    />
+                  </div>
+
+                  {/* Lane 2 (Bawah): Mustang Player */}
+                  <div
+                    className="absolute bottom-[6%] z-30 w-[28%] transition-[left] duration-75 ease-out"
+                    style={{ left: `${playerPos}%` }}
+                  >
+                    <span className="block text-center text-[10px] font-bold text-rose-200 drop-shadow mb-0.5">
+                      YOU
+                    </span>
+                    <img
+                      src={ASSETS.mustangDrag}
+                      alt="Mustang Player"
+                      className="w-full object-contain drop-shadow-[0_8px_10px_rgba(0,0,0,0.8)]"
+                    />
+                  </div>
+
+                  {/* Countdown Overlay */}
+                  {racePhase === 'countdown' && (
+                    <div className="absolute inset-0 z-40 bg-slate-950/45 flex items-center justify-center">
+                      <div className="text-7xl md:text-8xl font-black text-amber-300 drop-shadow-[0_6px_24px_rgba(0,0,0,0.9)] animate-bounce">
+                        {raceCountdown > 0 ? raceCountdown : 'GO!'}
+                      </div>
+                    </div>
+                  )}
+
+                  {/* Mobile / Mouse Tap Gas Button */}
+                  {racePhase === 'racing' && (
+                    <button
+                      onClick={boostPlayer}
+                      className="absolute bottom-3 right-3 z-40 inline-flex items-center gap-1.5 rounded-xl bg-rose-600 hover:bg-rose-500 active:scale-90 px-4 py-2 text-xs md:text-sm font-black text-white shadow-xl border-2 border-rose-300 transition"
+                    >
+                      GAS <ArrowRight className="w-4 h-4" />
+                    </button>
+                  )}
+
+                  {/* Result Overlay */}
+                  {racePhase === 'finished' && (
+                    <div className="absolute inset-0 z-50 bg-slate-950/75 backdrop-blur-sm flex flex-col items-center justify-center gap-3 p-4 text-center">
+                      {raceResult === 'win' ? (
+                        <>
+                          <Trophy className="w-12 h-12 text-amber-400" />
+                          <h3 className="text-3xl font-black text-emerald-400 tracking-wide">
+                            YOU WIN!
+                          </h3>
+                          <p className="text-sm text-white/90">
+                            You smoked the Xpander! <span className="font-bold text-amber-300">+$100 Cash</span> added.
+                          </p>
+                        </>
+                      ) : (
+                        <>
+                          <Flag className="w-12 h-12 text-rose-400" />
+                          <h3 className="text-3xl font-black text-rose-400 tracking-wide">
+                            DEFEAT!
+                          </h3>
+                          <p className="text-sm text-white/90">
+                            Outrun by a family Xpander... Better luck next time!
+                          </p>
+                        </>
+                      )}
+                      <button
+                        onClick={closeRaceOverlay}
+                        className="mt-2 px-5 py-2 rounded-xl bg-white hover:bg-slate-100 text-slate-900 text-sm font-bold shadow-lg transition"
+                      >
+                        Back to Garage
+                      </button>
+                    </div>
+                  )}
                 </div>
-              </div>
-
-              {/* DROP 2: Clickable Fuel Canister */}
-              {garage.pending_fuel > 0 && (
-                <button
-                  onClick={handleClaimFuelDrop}
-                  title="Click to collect fuel!"
-                  className="group animate-loot-drop absolute bottom-16 right-[15%] z-30 flex flex-col items-center focus:outline-none cursor-pointer"
-                >
-                  <span className="mb-1 px-2.5 py-0.5 rounded-full bg-emerald-500 text-white text-[10px] font-extrabold shadow-md">
-                    +{garage.pending_fuel} FUEL
-                  </span>
-                  <img
-                    src={ASSETS.fuelIcon}
-                    alt="Claim Fuel Canister"
-                    className="w-16 h-16 md:w-20 md:h-20 object-contain drop-shadow-[0_10px_14px_rgba(0,0,0,0.65)] transition-transform duration-100 group-hover:scale-110 active:scale-90"
-                  />
-                </button>
               )}
-
-              {/* Bottom In-Game Bar + Race Button */}
-              <div className="absolute bottom-3 inset-x-3 z-20 flex items-center justify-between gap-2 rounded-xl bg-white/90 backdrop-blur-md border border-white px-3.5 py-2 text-xs md:text-sm shadow-md">
-                <span className="font-semibold text-slate-700 truncate">
-                  {garage.pending_fuel > 0 || rewardReady
-                    ? 'Click dropped items beside your car to collect!'
-                    : 'All drops collected. Ready to hit the road!'}
-                </span>
-                <button
-                  onClick={handleRace}
-                  disabled={isRacing}
-                  title="Spend 20 Fuel to run a street race and earn $100"
-                  className="shrink-0 inline-flex items-center gap-1.5 rounded-lg bg-indigo-600 hover:bg-indigo-500 active:scale-95 disabled:opacity-50 px-3.5 py-1.5 text-xs font-bold text-white shadow-sm transition"
-                >
-                  <Flag className="w-3.5 h-3.5" />
-                  Race (-20 Fuel / +$100)
-                </button>
-              </div>
             </div>
 
-            {/* TEST BUTTONS ONLY */}
+            {/* TEST BUTTONS */}
             <div className="flex items-center gap-3">
               <button
                 onClick={handleSpamBurst}
-                disabled={isBurstBusy}
+                disabled={isBurstBusy || isRaceActive}
                 title="Testing mode: fire 5 concurrent claim requests"
                 className="flex-1 flex items-center justify-center gap-2 rounded-xl bg-gradient-to-r from-rose-500 to-orange-500 hover:from-rose-400 hover:to-orange-400 active:scale-[0.99] disabled:opacity-50 px-5 py-3 font-bold text-white shadow-lg shadow-black/25 transition"
               >
@@ -596,7 +825,7 @@ export default function App() {
 
               <button
                 onClick={handleReset}
-                disabled={isBurstBusy}
+                disabled={isBurstBusy || isRaceActive}
                 title="Reset garage state for testing"
                 className="flex items-center justify-center gap-1.5 rounded-xl bg-white/90 hover:bg-white border border-white/60 disabled:opacity-50 px-5 py-3 text-sm font-semibold text-slate-800 shadow-lg shadow-black/20 transition"
               >
