@@ -13,7 +13,7 @@ const ASSETS = {
   xpanderDrag: 'https://res.cloudinary.com/cbraep73/image/upload/v1797807730/mobil-xpanderdrag-cartown.png',
 };
 
-const FINISH_LINE = 76; // persentase posisi `left` untuk garis finish
+const FINISH_LINE = 76; // finish line `left` percentage
 
 const formatTimestamp = () => {
   const now = new Date();
@@ -299,7 +299,7 @@ export default function App() {
     if (racePhase !== 'racing' || raceEndedRef.current) return;
     playSound('tap');
     setPlayerPos((prev) => {
-      const next = prev + 4.2; // tiap spam → maju 4.2%
+      const next = prev + 4.2; // each tap advances 4.2%
       if (next >= FINISH_LINE) {
         finishRace(true);
         return FINISH_LINE;
@@ -313,7 +313,7 @@ export default function App() {
     const onKeyDown = (e) => {
       if (e.key === 'ArrowRight') {
         e.preventDefault();
-        if (!e.repeat) boostPlayer(); // cegah tahan tombol (wajib spam!)
+        if (!e.repeat) boostPlayer(); // prevent holding key (must spam!)
       }
     };
     window.addEventListener('keydown', onKeyDown);
@@ -411,7 +411,7 @@ export default function App() {
           'ok',
           `POST /api/race - 200 OK | ${data.message} Fuel: ${data.fuel} (${took}ms)`
         );
-        // Mulai 2D Drag Race Mini-Game
+        // Start 2D Drag Race Mini-Game
         raceEndedRef.current = false;
         setRaceResult(null);
         setPlayerPos(2);
@@ -607,7 +607,7 @@ export default function App() {
                       </div>
                     </div>
                     <div className="pointer-events-none opacity-0 group-hover:opacity-100 transition-opacity duration-200 absolute left-0 top-full mt-2 w-56 rounded-xl bg-slate-900/95 text-white text-[11px] leading-relaxed px-3 py-2 shadow-2xl z-50">
-                      Peti hadiah muncul setiap <span className="text-amber-300 font-semibold">60 detik</span> di sebelah kiri mobil. Klik petinya untuk klaim <span className="text-amber-300 font-semibold">+50 Coins</span>!
+                      A treasure box drops every <span className="text-amber-300 font-semibold">60 seconds</span> on the left side of your car. Click it to claim <span className="text-amber-300 font-semibold">+50 Coins</span>!
                     </div>
                   </div>
 
@@ -627,7 +627,7 @@ export default function App() {
                       </div>
                     </div>
                     <div className="pointer-events-none opacity-0 group-hover:opacity-100 transition-opacity duration-200 absolute right-0 top-full mt-2 w-56 rounded-xl bg-slate-900/95 text-white text-[11px] leading-relaxed px-3 py-2 shadow-2xl z-50">
-                      Fuel terisi <span className="text-emerald-300 font-semibold">+10 setiap 30 detik</span>. Klik jerrycan di sebelah kanan mobil untuk mengisi tangki (butuh <span className="text-amber-300 font-semibold">20 Fuel</span> per balapan).
+                      Fuel refills <span className="text-emerald-300 font-semibold">+10 every 30 seconds</span>. Click the jerrycan on the right side of your car to fill your tank (costs <span className="text-amber-300 font-semibold">20 Fuel</span> per race).
                     </div>
                   </div>
 
@@ -712,7 +712,7 @@ export default function App() {
                     className="absolute inset-0 w-full h-full object-cover"
                   />
 
-                  {/* Garis Finish Checkered di Ujung Kanan */}
+                  {/* Checkered Finish Line */}
                   <div
                     className="absolute top-[58%] bottom-[4%] w-3 z-10 border-l-2 border-r-2 border-white/80"
                     style={{
@@ -734,7 +734,7 @@ export default function App() {
                     )}
                   </div>
 
-                  {/* Lane 1 (Atas): Mitsubishi Xpander AI */}
+                  {/* Lane 1 (Top): Mitsubishi Xpander AI */}
                   <div
                     className="absolute bottom-[22%] z-20 w-[26%] transition-[left] duration-75 ease-linear"
                     style={{ left: `${xpanderPos}%` }}
@@ -749,7 +749,7 @@ export default function App() {
                     />
                   </div>
 
-                  {/* Lane 2 (Bawah): Mustang Player */}
+                  {/* Lane 2 (Bottom): Mustang Player */}
                   <div
                     className="absolute bottom-[6%] z-30 w-[28%] transition-[left] duration-75 ease-out"
                     style={{ left: `${playerPos}%` }}
@@ -771,7 +771,7 @@ export default function App() {
                         {raceCountdown > 0 ? raceCountdown : 'GO!'}
                       </div>
                       <div className="rounded-xl bg-slate-900/85 border border-white/25 px-4 py-2 text-xs md:text-sm font-semibold text-white shadow-xl backdrop-blur-sm">
-                        Tekan / spam tombol <span className="px-1.5 py-0.5 rounded bg-amber-400 text-slate-950 font-black">[→] Kanan</span> di keyboard untuk maju, atau tekan tombol <span className="text-rose-400 font-bold">GAS</span>!
+                        Press / spam <span className="px-1.5 py-0.5 rounded bg-amber-400 text-slate-950 font-black">[→] Right Arrow</span> on your keyboard to move forward, or tap <span className="text-rose-400 font-bold">GAS</span>!
                       </div>
                     </div>
                   )}
