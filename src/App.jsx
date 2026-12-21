@@ -283,7 +283,7 @@ export default function App() {
     if (racePhase !== 'racing') return;
     const loop = setInterval(() => {
       setXpanderPos((prev) => {
-        const next = prev + 3.1; // kecepatan konstan Xpander (bisa dilawan spam cepat)
+        const next = prev + 3.1;
         if (next >= FINISH_LINE) {
           finishRace(false);
           return FINISH_LINE;
@@ -594,7 +594,7 @@ export default function App() {
                   )}
 
                   {/* Top Left Guide: Mini Reward */}
-                  <div className="group absolute top-4 left-4 z-20">
+                  <div className="group absolute top-4 left-4 z-30">
                     <div className="flex items-center gap-2.5 rounded-2xl bg-white/90 backdrop-blur-md border border-white px-3 py-2 shadow-lg cursor-help">
                       <img src={ASSETS.treasureBox} alt="Reward Box" className="w-8 h-8 object-contain" />
                       <div>
@@ -606,10 +606,13 @@ export default function App() {
                         </p>
                       </div>
                     </div>
+                    <div className="pointer-events-none opacity-0 group-hover:opacity-100 transition-opacity duration-200 absolute left-0 top-full mt-2 w-56 rounded-xl bg-slate-900/95 text-white text-[11px] leading-relaxed px-3 py-2 shadow-2xl z-50">
+                      Peti hadiah muncul setiap <span className="text-amber-300 font-semibold">60 detik</span> di sebelah kiri mobil. Klik petinya untuk klaim <span className="text-amber-300 font-semibold">+50 Coins</span>!
+                    </div>
                   </div>
 
                   {/* Top Right Guide: Ready Fuel */}
-                  <div className="group absolute top-4 right-4 z-20">
+                  <div className="group absolute top-4 right-4 z-30">
                     <div className="flex items-center gap-2.5 rounded-2xl bg-white/90 backdrop-blur-md border border-white px-3 py-2 shadow-lg cursor-help">
                       <img src={ASSETS.fuelIcon} alt="Fuel Canister" className="w-8 h-8 object-contain" />
                       <div className="text-right">
@@ -622,6 +625,9 @@ export default function App() {
                             : `In ${garage.next_fuel_in}s`}
                         </p>
                       </div>
+                    </div>
+                    <div className="pointer-events-none opacity-0 group-hover:opacity-100 transition-opacity duration-200 absolute right-0 top-full mt-2 w-56 rounded-xl bg-slate-900/95 text-white text-[11px] leading-relaxed px-3 py-2 shadow-2xl z-50">
+                      Fuel terisi <span className="text-emerald-300 font-semibold">+10 setiap 30 detik</span>. Klik jerrycan di sebelah kanan mobil untuk mengisi tangki (butuh <span className="text-amber-300 font-semibold">20 Fuel</span> per balapan).
                     </div>
                   </div>
 
@@ -682,6 +688,8 @@ export default function App() {
                     <span className="font-semibold text-slate-700 truncate">
                       {garage.pending_fuel > 0 || rewardReady
                         ? 'Click dropped items beside your car to collect!'
+                        : garage.fuel < 20
+                        ? 'Not enough fuel to race (need 20 Fuel). Wait for refill!'
                         : 'All drops collected. Ready to hit the road!'}
                     </span>
                     <button
@@ -758,9 +766,12 @@ export default function App() {
 
                   {/* Countdown Overlay */}
                   {racePhase === 'countdown' && (
-                    <div className="absolute inset-0 z-40 bg-slate-950/45 flex items-center justify-center">
+                    <div className="absolute inset-0 z-40 bg-slate-950/55 flex flex-col items-center justify-center gap-3 px-4 text-center">
                       <div className="text-7xl md:text-8xl font-black text-amber-300 drop-shadow-[0_6px_24px_rgba(0,0,0,0.9)] animate-bounce">
                         {raceCountdown > 0 ? raceCountdown : 'GO!'}
+                      </div>
+                      <div className="rounded-xl bg-slate-900/85 border border-white/25 px-4 py-2 text-xs md:text-sm font-semibold text-white shadow-xl backdrop-blur-sm">
+                        Tekan / spam tombol <span className="px-1.5 py-0.5 rounded bg-amber-400 text-slate-950 font-black">[→] Kanan</span> di keyboard untuk maju, atau tekan tombol <span className="text-rose-400 font-bold">GAS</span>!
                       </div>
                     </div>
                   )}
@@ -884,6 +895,14 @@ export default function App() {
                 })
               )}
               <div ref={logEndRef} />
+            </div>
+
+            {/* Footer Credit */}
+            <div className="px-4 py-2.5 border-t border-slate-300/60 bg-white/60 backdrop-blur-md text-center">
+              <p className="text-[11px] font-medium text-slate-600">
+                Vibe Code with <span className="text-rose-500">❤️</span> by{' '}
+                <span className="font-bold text-slate-800">Hatiful Ihsan Yosa</span>
+              </p>
             </div>
           </aside>
         </div>
